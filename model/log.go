@@ -58,17 +58,20 @@ func sanitizeClickHouseLikePattern(input string) (string, error) {
 }
 
 type Log struct {
-	Id                int    `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2"`
-	UserId            int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1"`
-	CreatedAt         int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type"`
-	Type              int    `json:"type" gorm:"index:idx_created_at_type"`
-	Content           string `json:"content"`
-	Username          string `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
-	TokenName         string `json:"token_name" gorm:"index;default:''"`
-	ModelName         string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
-	Quota             int    `json:"quota" gorm:"default:0"`
-	PromptTokens      int    `json:"prompt_tokens" gorm:"default:0"`
-	CompletionTokens  int    `json:"completion_tokens" gorm:"default:0"`
+	Id               int    `json:"id" gorm:"index:idx_created_at_id,priority:2;index:idx_user_id_id,priority:2;index:idx_logs_user_created_at_id,priority:3;index:idx_logs_total_tokens_id,priority:2"`
+	UserId           int    `json:"user_id" gorm:"index;index:idx_user_id_id,priority:1;index:idx_logs_user_created_at_id,priority:1"`
+	CreatedAt        int64  `json:"created_at" gorm:"bigint;index:idx_created_at_id,priority:1;index:idx_created_at_type;index:idx_logs_user_created_at_id,priority:2"`
+	Type             int    `json:"type" gorm:"index:idx_created_at_type"`
+	Content          string `json:"content"`
+	Username         string `json:"username" gorm:"index;index:index_username_model_name,priority:2;default:''"`
+	TokenName        string `json:"token_name" gorm:"index;default:''"`
+	ModelName        string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
+	Quota            int    `json:"quota" gorm:"default:0"`
+	PromptTokens     int    `json:"prompt_tokens" gorm:"default:0"`
+	CompletionTokens int    `json:"completion_tokens" gorm:"default:0"`
+	// TotalTokens includes cache input exactly once, independent of provider usage semantics.
+	// A nullable column identifies legacy rows until the batched migration fills them.
+	TotalTokens       *int64 `json:"-" gorm:"type:bigint;index:idx_logs_total_tokens_id,priority:1"`
 	UseTime           int    `json:"use_time" gorm:"default:0"`
 	IsStream          bool   `json:"is_stream"`
 	ChannelId         int    `json:"channel" gorm:"index"`
@@ -101,6 +104,13 @@ func ensureLogRequestId(log *Log) {
 
 func createLog(log *Log) error {
 	ensureLogRequestId(log)
+	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		// ClickHouse computes the same normalization in its columnar aggregate; keep
+		// its append-only table compatible without rewriting historical data parts.
+		return LOG_DB.Omit("TotalTokens").Create(log).Error
+	}
+	total := normalizedLogTotalTokens(log.PromptTokens, log.CompletionTokens, log.Other)
+	log.TotalTokens = &total
 	return LOG_DB.Create(log).Error
 }
 
@@ -673,9 +683,13 @@ func GetUserLogs(userId int, logType int, startTimestamp int64, endTimestamp int
 }
 
 type Stat struct {
-	Quota int `json:"quota"`
-	Rpm   int `json:"rpm"`
-	Tpm   int `json:"tpm"`
+	Quota        int   `json:"quota"`
+	Count        int64 `json:"count"`
+	Token        int64 `json:"token"`
+	Rpm          int   `json:"rpm"`
+	Tpm          int   `json:"tpm"`
+	TokenPending bool  `json:"token_pending"`
+	TpmPending   bool  `json:"tpm_pending"`
 }
 
 type GroupStatusBucket struct {
@@ -694,9 +708,27 @@ type GroupStatusTimeline struct {
 }
 
 type groupStatusLogRow struct {
+	ID        int    `gorm:"column:id"`
 	Group     string `gorm:"column:group_name"`
 	Type      int    `gorm:"column:type"`
 	CreatedAt int64  `gorm:"column:created_at"`
+	RequestID string `gorm:"column:request_id"`
+}
+
+func addGroupStatusRow(timelineByGroup map[string]*GroupStatusTimeline, row groupStatusLogRow, startTs, bucketSeconds int64) {
+	timeline := timelineByGroup[row.Group]
+	bucketIndex := int((row.CreatedAt - startTs) / bucketSeconds)
+	if timeline == nil || row.CreatedAt < startTs || bucketIndex >= len(timeline.Buckets) {
+		return
+	}
+	bucket := &timeline.Buckets[bucketIndex]
+	if row.CreatedAt >= bucket.EndTs {
+		return
+	}
+	bucket.Total++
+	if row.Type == LogTypeConsume {
+		bucket.Success++
+	}
 }
 
 func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucketSeconds int64) ([]GroupStatusTimeline, error) {
@@ -740,27 +772,48 @@ func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucket
 		timelineByGroup[group] = &results[len(results)-1]
 	}
 
+	// Find requests relevant to the displayed window, then read their complete
+	// log chains through the request_id index in the same query. Filtering the
+	// outer query by group/time would miscount retries that succeed elsewhere
+	// or finish outside this window. Legacy rows without IDs remain independent.
+	logTypes := []int{LogTypeConsume, LogTypeError}
+	requestIDs := LOG_DB.Table("logs").Select("request_id").
+		Where(logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ? AND request_id <> ''", groups, startTs, endTs, logTypes)
+	requestLogs := LOG_DB.Table("logs").
+		Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
+		Where("type IN ? AND request_id IN (?)", logTypes, requestIDs)
+	legacyLogs := LOG_DB.Table("logs").
+		Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
+		Where("COALESCE(request_id, '') = '' AND "+logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ?", groups, startTs, endTs, logTypes)
+	// Separate branches let the database use request_id and time/group indexes
+	// independently. UNION ALL also preserves distinct legacy rows with no ID.
 	var rows []groupStatusLogRow
-	err := LOG_DB.Table("logs").
-		Select(logGroupCol+" AS group_name, type, created_at").
-		Where(logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ?", groups, startTs, endTs, []int{LogTypeConsume, LogTypeError}).
-		Scan(&rows).Error
+	err := LOG_DB.Raw("? UNION ALL ?", requestLogs, legacyLogs).Scan(&rows).Error
 	if err != nil {
 		common.SysError("failed to query group status timelines: " + err.Error())
 		return nil, errors.New("查询分组状态失败")
 	}
 
+	// Preserve the existing consume/error classification, but count requests
+	// rather than attempts. A consume row supersedes retry errors; otherwise
+	// only the latest error contributes. The outcome determines group and time.
+	outcomes := make(map[string]groupStatusLogRow)
 	for _, row := range rows {
-		timeline := timelineByGroup[row.Group]
-		bucketIndex := int((row.CreatedAt - startTs) / bucketSeconds)
-		if timeline == nil || bucketIndex < 0 || bucketIndex >= len(timeline.Buckets) {
+		if row.RequestID == "" {
+			addGroupStatusRow(timelineByGroup, row, startTs, bucketSeconds)
 			continue
 		}
-		bucket := &timeline.Buckets[bucketIndex]
-		bucket.Total++
-		if row.Type == LogTypeConsume {
-			bucket.Success++
+		outcome, exists := outcomes[row.RequestID]
+		// SQL IDs order attempts recorded in the same second. ClickHouse IDs
+		// may all be zero; the group tie-break keeps otherwise tied rows stable.
+		later := row.CreatedAt > outcome.CreatedAt || row.CreatedAt == outcome.CreatedAt &&
+			(row.ID > outcome.ID || row.ID == outcome.ID && row.Group > outcome.Group)
+		if !exists || row.Type == LogTypeConsume && outcome.Type != LogTypeConsume || row.Type == outcome.Type && later {
+			outcomes[row.RequestID] = row
 		}
+	}
+	for _, outcome := range outcomes {
+		addGroupStatusRow(timelineByGroup, outcome, startTs, bucketSeconds)
 	}
 
 	for i := range results {
@@ -782,66 +835,105 @@ func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucket
 	return results, nil
 }
 
-func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
-	tx := LOG_DB.Table("logs").Select("COALESCE(sum(quota), 0) quota")
+// LogStatFilter uses the log list's filters. A non-nil UserId is an exact
+// authorization boundary, regardless of the optional username text filter.
+type LogStatFilter struct {
+	Type              int
+	StartTimestamp    int64
+	EndTimestamp      int64
+	ModelName         string
+	Username          string
+	TokenName         string
+	Channel           int
+	Group             string
+	RequestId         string
+	UpstreamRequestId string
+	UserId            *int
+}
 
-	// 为rpm和tpm创建单独的查询
-	rpmTpmQuery := LOG_DB.Table("logs").Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm")
+func GetLogStatistics(ctx context.Context, filter LogStatFilter) (Stat, error) {
+	return getLogStatisticsAt(ctx, filter, time.Now().Unix())
+}
 
-	if tx, err = applyExplicitLogTextFilter(tx, "username", username); err != nil {
+func getLogStatisticsAt(ctx context.Context, filter LogStatFilter, now int64) (Stat, error) {
+	var stat Stat
+	if err := ctx.Err(); err != nil {
 		return stat, err
 	}
-	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "username", username); err != nil {
+	// Retry diagnostics and administrative records are not billable requests.
+	if filter.Type != LogTypeUnknown && filter.Type != LogTypeConsume {
+		return stat, nil
+	}
+	tx := LOG_DB.WithContext(ctx).Table("logs").Where("type = ?", LogTypeConsume)
+	if filter.UserId != nil {
+		tx = tx.Where("user_id = ?", *filter.UserId)
+	} else {
+		var err error
+		tx, err = applyExplicitLogTextFilter(tx, "username", filter.Username)
+		if err != nil {
+			return stat, err
+		}
+	}
+	var err error
+	if tx, err = applyExplicitLogTextFilter(tx, "model_name", filter.ModelName); err != nil {
 		return stat, err
 	}
-	if tokenName != "" {
-		tx = tx.Where("token_name = ?", tokenName)
-		rpmTpmQuery = rpmTpmQuery.Where("token_name = ?", tokenName)
+	if filter.TokenName != "" {
+		tx = tx.Where("token_name = ?", filter.TokenName)
 	}
-	if startTimestamp != 0 {
-		tx = tx.Where("created_at >= ?", startTimestamp)
+	if filter.StartTimestamp != 0 {
+		tx = tx.Where("created_at >= ?", filter.StartTimestamp)
 	}
-	if endTimestamp != 0 {
-		tx = tx.Where("created_at <= ?", endTimestamp)
+	if filter.EndTimestamp != 0 {
+		tx = tx.Where("created_at <= ?", filter.EndTimestamp)
 	}
-	if tx, err = applyExplicitLogTextFilter(tx, "model_name", modelName); err != nil {
-		return stat, err
+	if filter.Channel != 0 {
+		tx = tx.Where("channel_id = ?", filter.Channel)
 	}
-	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "model_name", modelName); err != nil {
-		return stat, err
+	if filter.Group != "" {
+		tx = tx.Where(logGroupCol+" = ?", filter.Group)
 	}
-	if channel != 0 {
-		tx = tx.Where("channel_id = ?", channel)
-		rpmTpmQuery = rpmTpmQuery.Where("channel_id = ?", channel)
+	if filter.RequestId != "" {
+		tx = tx.Where("request_id = ?", filter.RequestId)
 	}
-	if group != "" {
-		tx = tx.Where(logGroupCol+" = ?", group)
-		rpmTpmQuery = rpmTpmQuery.Where(logGroupCol+" = ?", group)
+	if filter.UpstreamRequestId != "" {
+		tx = tx.Where("upstream_request_id = ?", filter.UpstreamRequestId)
 	}
-
-	tx = tx.Where("type = ?", LogTypeConsume)
-	rpmTpmQuery = rpmTpmQuery.Where("type = ?", LogTypeConsume)
-
-	// 只统计最近60秒的rpm和tpm
-	rpmTpmQuery = rpmTpmQuery.Where("created_at >= ?", time.Now().Add(-60*time.Second).Unix())
-
-	// 执行查询
-	if err := tx.Scan(&stat).Error; err != nil {
+	// Totals and rates share one filtered scan of numeric token counts.
+	tokenExpression := logTotalTokenExpression()
+	query := "COALESCE(SUM(quota), 0) AS quota, COUNT(*) AS count, " +
+		"COALESCE(SUM(" + tokenExpression + "), 0) AS token, " +
+		"COALESCE(SUM(CASE WHEN created_at >= ? AND created_at <= ? THEN 1 ELSE 0 END), 0) AS rpm, " +
+		"COALESCE(SUM(CASE WHEN created_at >= ? AND created_at <= ? THEN " + tokenExpression + " ELSE 0 END), 0) AS tpm"
+	arguments := []any{now - 60, now, now - 60, now}
+	if !common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		query += ", CASE WHEN COUNT(*) > COUNT(total_tokens) THEN 1 ELSE 0 END AS token_pending, " +
+			"CASE WHEN COALESCE(SUM(CASE WHEN total_tokens IS NULL AND created_at >= ? AND created_at <= ? THEN 1 ELSE 0 END), 0) > 0 THEN 1 ELSE 0 END AS tpm_pending"
+		arguments = append(arguments, now-60, now)
+	}
+	if err := tx.Select(query, arguments...).Scan(&stat).Error; err != nil {
+		if ctx.Err() != nil {
+			return Stat{}, ctx.Err()
+		}
 		common.SysError("failed to query log stat: " + err.Error())
-		return stat, errors.New("查询统计数据失败")
+		return Stat{}, errors.New("查询统计数据失败")
 	}
-	var rateStat struct {
-		Rpm int
-		Tpm int
+	// Never expose a partial token count as a complete filtered total.
+	if stat.TokenPending {
+		stat.Token = 0
 	}
-	if err := rpmTpmQuery.Scan(&rateStat).Error; err != nil {
-		common.SysError("failed to query rpm/tpm stat: " + err.Error())
-		return stat, errors.New("查询统计数据失败")
+	if stat.TpmPending {
+		stat.Tpm = 0
 	}
-	stat.Rpm = rateStat.Rpm
-	stat.Tpm = rateStat.Tpm
-
 	return stat, nil
+}
+
+// SumUsedQuota preserves the model API for integrations using the older filters.
+func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (Stat, error) {
+	return GetLogStatistics(context.Background(), LogStatFilter{
+		Type: logType, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp,
+		ModelName: modelName, Username: username, TokenName: tokenName, Channel: channel, Group: group,
+	})
 }
 
 func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string) (token int) {

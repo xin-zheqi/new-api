@@ -42,6 +42,7 @@ import CCSwitchModal from './modals/CCSwitchModal';
 import { useTokensData } from '../../../hooks/tokens/useTokensData';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { createCardProPagination } from '../../../helpers/utils';
+import '../../../styles/enterprise-resources.css';
 
 function TokensPage() {
   // Define the function first, then pass it into the hook to avoid TDZ errors
@@ -376,7 +377,7 @@ function TokensPage() {
   } = tokensData;
 
   return (
-    <>
+    <section className='classic-token-workspace'>
       <EditTokenModal
         refresh={refresh}
         editingToken={editingToken}
@@ -391,37 +392,34 @@ function TokensPage() {
         modelOptions={modelOptions}
       />
 
+      <header className='classic-resource-page-header'>
+        <TokensDescription
+          compactMode={compactMode}
+          setCompactMode={setCompactMode}
+          t={t}
+        />
+        <TokensActions
+          selectedKeys={selectedKeys}
+          setEditingToken={setEditingToken}
+          setShowEdit={setShowEdit}
+          batchCopyTokens={batchCopyTokens}
+          batchDeleteTokens={batchDeleteTokens}
+          t={t}
+        />
+      </header>
       <CardPro
         type='type1'
-        descriptionArea={
-          <TokensDescription
-            compactMode={compactMode}
-            setCompactMode={setCompactMode}
+        className='classic-token-panel classic-resource-list-panel'
+        collapseMobileActions={false}
+        searchArea={
+          <TokensFilters
+            formInitValues={formInitValues}
+            setFormApi={setFormApi}
+            searchTokens={searchTokens}
+            loading={loading}
+            searching={searching}
             t={t}
           />
-        }
-        actionsArea={
-          <div className='flex flex-col md:flex-row justify-between items-center gap-2 w-full'>
-            <TokensActions
-              selectedKeys={selectedKeys}
-              setEditingToken={setEditingToken}
-              setShowEdit={setShowEdit}
-              batchCopyTokens={batchCopyTokens}
-              batchDeleteTokens={batchDeleteTokens}
-              t={t}
-            />
-
-            <div className='w-full md:w-full lg:w-auto order-1 md:order-2'>
-              <TokensFilters
-                formInitValues={formInitValues}
-                setFormApi={setFormApi}
-                searchTokens={searchTokens}
-                loading={loading}
-                searching={searching}
-                t={t}
-              />
-            </div>
-          </div>
         }
         paginationArea={createCardProPagination({
           currentPage: tokensData.activePage,
@@ -436,7 +434,7 @@ function TokensPage() {
       >
         <TokensTable {...tokensData} />
       </CardPro>
-    </>
+    </section>
   );
 }
 

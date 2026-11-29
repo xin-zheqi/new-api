@@ -20,7 +20,6 @@ For commercial licensing, please contact support@quantumnous.com
 import React from 'react';
 import {
   Button,
-  Space,
   Tag,
   Tooltip,
   Progress,
@@ -84,26 +83,18 @@ const renderRole = (role, t) => {
 const renderUsername = (text, record) => {
   const remark = record.remark;
   if (!remark) {
-    return <span>{text}</span>;
+    return <span className='classic-users-name'>{text}</span>;
   }
   const maxLen = 10;
   const displayRemark =
     remark.length > maxLen ? remark.slice(0, maxLen) + '…' : remark;
   return (
-    <Space spacing={2}>
+    <div className='classic-users-name'>
       <span>{text}</span>
       <Tooltip content={remark} position='top' showArrow>
-        <Tag color='white' shape='circle' className='!text-xs'>
-          <div className='flex items-center gap-1'>
-            <div
-              className='w-2 h-2 flex-shrink-0 rounded-full'
-              style={{ backgroundColor: '#10b981' }}
-            />
-            {displayRemark}
-          </div>
-        </Tag>
+        <span className='classic-users-remark'>{displayRemark}</span>
       </Tooltip>
-    </Space>
+    </div>
   );
 };
 
@@ -170,17 +161,20 @@ const renderQuotaUsage = (text, record, t) => {
   );
   return (
     <Popover content={popoverContent} position='top'>
-      <Tag color='white' shape='circle'>
-        <div className='flex flex-col items-end'>
-          <span className='text-xs leading-none'>{`${renderQuota(remain)} / ${renderQuota(total)}`}</span>
-          <Progress
-            percent={percent}
-            aria-label='quota usage'
-            format={() => `${percent.toFixed(0)}%`}
-            style={{ width: '100%', marginTop: '1px', marginBottom: 0 }}
-          />
-        </div>
-      </Tag>
+      <div className='classic-users-quota'>
+        <span className='classic-users-quota-values'>
+          {renderQuota(remain)}
+          <span className='classic-users-quota-total'>
+            {` / ${renderQuota(total)}`}
+          </span>
+        </span>
+        <Progress
+          percent={percent}
+          aria-label={t('剩余额度/总额度')}
+          showInfo={false}
+          size='small'
+        />
+      </div>
     </Popover>
   );
 };
@@ -190,20 +184,18 @@ const renderQuotaUsage = (text, record, t) => {
  */
 const renderInviteInfo = (text, record, t) => {
   return (
-    <div>
-      <Space spacing={1}>
-        <Tag color='white' shape='circle' className='!text-xs'>
-          {t('邀请')}: {renderNumber(record.aff_count)}
-        </Tag>
-        <Tag color='white' shape='circle' className='!text-xs'>
-          {t('收益')}: {renderQuota(record.aff_history_quota)}
-        </Tag>
-        <Tag color='white' shape='circle' className='!text-xs'>
-          {record.inviter_id === 0
-            ? t('无邀请人')
-            : `${t('邀请人')}: ${record.inviter_id}`}
-        </Tag>
-      </Space>
+    <div className='classic-users-invitation'>
+      <span>
+        {t('邀请')}: {renderNumber(record.aff_count)}
+      </span>
+      <span>
+        {t('收益')}: {renderQuota(record.aff_history_quota)}
+      </span>
+      <span>
+        {record.inviter_id === 0
+          ? t('无邀请人')
+          : `${t('邀请人')}: ${record.inviter_id}`}
+      </span>
     </div>
   );
 };
@@ -232,6 +224,19 @@ const renderOperations = (
   }
 
   const moreMenu = [
+    // Privilege changes stay behind the existing confirmation dialogs, away
+    // from the frequent edit/status actions in each result row.
+    {
+      node: 'item',
+      name: t('提升'),
+      onClick: () => showPromoteModal(record),
+    },
+    {
+      node: 'item',
+      name: t('降级'),
+      onClick: () => showDemoteModal(record),
+    },
+    { node: 'divider' },
     ...(isRoot()
       ? [
           {
@@ -266,25 +271,10 @@ const renderOperations = (
   ];
 
   return (
-    <Space>
-      {record.status === 1 ? (
-        <Button
-          type='danger'
-          size='small'
-          onClick={() => showEnableDisableModal(record, 'disable')}
-        >
-          {t('禁用')}
-        </Button>
-      ) : (
-        <Button
-          size='small'
-          onClick={() => showEnableDisableModal(record, 'enable')}
-        >
-          {t('启用')}
-        </Button>
-      )}
+    <div className='classic-users-row-actions'>
       <Button
         type='tertiary'
+        theme='borderless'
         size='small'
         onClick={() => {
           setEditingUser(record);
@@ -293,24 +283,35 @@ const renderOperations = (
       >
         {t('编辑')}
       </Button>
-      <Button
-        type='warning'
-        size='small'
-        onClick={() => showPromoteModal(record)}
-      >
-        {t('提升')}
-      </Button>
-      <Button
-        type='secondary'
-        size='small'
-        onClick={() => showDemoteModal(record)}
-      >
-        {t('降级')}
-      </Button>
+      {record.status === 1 ? (
+        <Button
+          type='danger'
+          theme='borderless'
+          size='small'
+          onClick={() => showEnableDisableModal(record, 'disable')}
+        >
+          {t('禁用')}
+        </Button>
+      ) : (
+        <Button
+          type='primary'
+          theme='borderless'
+          size='small'
+          onClick={() => showEnableDisableModal(record, 'enable')}
+        >
+          {t('启用')}
+        </Button>
+      )}
       <Dropdown menu={moreMenu} trigger='click' position='bottomRight'>
-        <Button type='tertiary' size='small' icon={<IconMore />} />
+        <Button
+          type='tertiary'
+          theme='borderless'
+          size='small'
+          icon={<IconMore />}
+          aria-label={t('操作')}
+        />
       </Dropdown>
-    </Space>
+    </div>
   );
 };
 
@@ -392,7 +393,7 @@ export const getUsersColumns = ({
       title: '',
       dataIndex: 'operate',
       fixed: 'right',
-      width: 200,
+      width: 160,
       render: (text, record, index) =>
         renderOperations(text, record, {
           setEditingUser,

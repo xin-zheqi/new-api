@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import React from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import i18next from 'i18next';
@@ -106,3 +107,47 @@ test.each([
       expect(screen.getByLabelText('屏蔽词列表')).toBeVisible();
   },
 );
+
+test('the system tab has a dedicated model safety section and saves the existing recording option', async () => {
+  const interaction = userEvent.setup();
+  const user = { id: 1, role: 100 };
+  localStorage.setItem('user', JSON.stringify(user));
+  vi.spyOn(API, 'get').mockImplementation(async (url) => ({
+    data: {
+      success: true,
+      data:
+        url === '/api/option/'
+          ? [{ key: 'UpstreamRiskRecordingEnabled', value: 'true' }]
+          : [],
+    },
+  }));
+  const save = vi
+    .spyOn(API, 'put')
+    .mockResolvedValue({ data: { success: true } });
+  render(
+    <MemoryRouter initialEntries={['/console/setting?tab=system']}>
+      <UserContext.Provider value={[{ user }, vi.fn()]}>
+        <StatusContext.Provider value={[{ status: {} }, vi.fn()]}>
+          <Setting />
+        </StatusContext.Provider>
+      </UserContext.Provider>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText('Model Safety Alignment')).toBeVisible();
+  const toggle = screen.getByRole('switch', {
+    name: 'Record upstream risk details',
+  });
+  expect(toggle).toBeChecked();
+  await interaction.click(toggle);
+  await waitFor(() => expect(toggle).not.toBeChecked());
+  expect(save).toHaveBeenCalledExactlyOnceWith('/api/option/', {
+    key: 'UpstreamRiskRecordingEnabled',
+    value: 'false',
+  });
+
+  await interaction.click(screen.getByRole('tab', { name: '其他设置' }));
+  expect(
+    screen.queryByRole('switch', { name: 'Record upstream risk details' }),
+  ).not.toBeInTheDocument();
+});

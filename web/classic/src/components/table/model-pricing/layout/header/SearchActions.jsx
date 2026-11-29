@@ -17,9 +17,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { memo, useCallback } from 'react';
-import { Input, Button, Switch, Select, Divider } from '@douyinfe/semi-ui';
-import { IconSearch, IconCopy, IconFilter } from '@douyinfe/semi-icons';
+import React, { memo, useCallback, useState } from 'react';
+import { Input, Button, Popover } from '@douyinfe/semi-ui';
+import {
+  IconSearch,
+  IconCopy,
+  IconFilter,
+  IconSetting,
+} from '@douyinfe/semi-icons';
+import PricingDisplaySettings from '../../filter/PricingDisplaySettings';
 
 const SearchActions = memo(
   ({
@@ -44,7 +50,7 @@ const SearchActions = memo(
     setTokenUnit,
     t,
   }) => {
-    const supportsCurrencyDisplay = siteDisplayType !== 'TOKENS';
+    const [showDisplaySettings, setShowDisplaySettings] = useState(false);
 
     const handleCopyClick = useCallback(() => {
       if (copyText && selectedRowKeys.length > 0) {
@@ -60,13 +66,9 @@ const SearchActions = memo(
       setViewMode?.(viewMode === 'table' ? 'card' : 'table');
     }, [viewMode, setViewMode]);
 
-    const handleTokenUnitToggle = useCallback(() => {
-      setTokenUnit?.(tokenUnit === 'K' ? 'M' : 'K');
-    }, [tokenUnit, setTokenUnit]);
-
     return (
-      <div className='flex items-center gap-2 w-full'>
-        <div className='flex-1'>
+      <div className='flex flex-wrap items-center gap-2 w-full'>
+        <div className='flex-1 min-w-40'>
           <Input
             prefix={<IconSearch />}
             placeholder={t('模糊搜索模型名称')}
@@ -79,80 +81,79 @@ const SearchActions = memo(
         </div>
 
         <Button
-          theme='outline'
+          theme='solid'
           type='primary'
           icon={<IconCopy />}
           onClick={handleCopyClick}
           disabled={selectedRowKeys.length === 0}
-          className='!bg-blue-500 hover:!bg-blue-600 !text-white disabled:!bg-gray-300 disabled:!text-gray-500'
         >
           {t('复制')}
+          {selectedRowKeys.length > 0 && ` (${selectedRowKeys.length})`}
         </Button>
 
-        {!isMobile && (
-          <>
-            <Divider layout='vertical' margin='8px' />
-
-            {/* 充值价格显示开关 */}
-            {supportsCurrencyDisplay && (
-              <div className='flex items-center gap-2'>
-                <span className='text-sm text-gray-600'>{t('充值价格显示')}</span>
-                <Switch
-                  checked={showWithRecharge}
-                  onChange={setShowWithRecharge}
+        <div className='flex flex-wrap items-center gap-2 max-sm:w-full'>
+          {isMobile && (
+            <Button
+              theme='outline'
+              type='tertiary'
+              icon={<IconFilter />}
+              onClick={handleFilterClick}
+            >
+              {t('筛选')}
+            </Button>
+          )}
+          <Button
+            theme={viewMode === 'table' ? 'light' : 'outline'}
+            type={viewMode === 'table' ? 'primary' : 'tertiary'}
+            onClick={handleViewModeToggle}
+            aria-pressed={viewMode === 'table'}
+          >
+            {t('表格视图')}
+          </Button>
+          {/* Share the existing pricing controls; this layout does not own price calculations. */}
+          <Popover
+            trigger='click'
+            clickTriggerToHide
+            position='bottomRight'
+            visible={showDisplaySettings}
+            onVisibleChange={setShowDisplaySettings}
+            showArrow={false}
+            content={
+              <div
+                role='dialog'
+                aria-label={t('显示设置')}
+                className='p-4'
+                style={{ width: 300, maxWidth: 'calc(100vw - 32px)' }}
+              >
+                <PricingDisplaySettings
+                  showWithRecharge={showWithRecharge}
+                  setShowWithRecharge={setShowWithRecharge}
+                  currency={currency}
+                  setCurrency={setCurrency}
+                  siteDisplayType={siteDisplayType}
+                  showRatio={showRatio}
+                  setShowRatio={setShowRatio}
+                  viewMode={viewMode}
+                  setViewMode={setViewMode}
+                  tokenUnit={tokenUnit}
+                  setTokenUnit={setTokenUnit}
+                  includeViewMode={false}
+                  t={t}
                 />
               </div>
-            )}
-
-            {/* 货币单位选择 */}
-            {supportsCurrencyDisplay && showWithRecharge && (
-              <Select
-                value={currency}
-                onChange={setCurrency}
-                optionList={[
-                  { value: 'USD', label: 'USD' },
-                  { value: 'CNY', label: 'CNY' },
-                  { value: 'CUSTOM', label: t('自定义货币') },
-                ]}
-              />
-            )}
-
-            {/* 显示倍率开关 */}
-            <div className='flex items-center gap-2'>
-              <span className='text-sm text-gray-600'>{t('倍率')}</span>
-              <Switch checked={showRatio} onChange={setShowRatio} />
-            </div>
-
-            {/* 视图模式切换按钮 */}
-            <Button
-              theme={viewMode === 'table' ? 'solid' : 'outline'}
-              type={viewMode === 'table' ? 'primary' : 'tertiary'}
-              onClick={handleViewModeToggle}
-            >
-              {t('表格视图')}
-            </Button>
-
-            {/* Token单位切换按钮 */}
-            <Button
-              theme={tokenUnit === 'K' ? 'solid' : 'outline'}
-              type={tokenUnit === 'K' ? 'primary' : 'tertiary'}
-              onClick={handleTokenUnitToggle}
-            >
-              {tokenUnit}
-            </Button>
-          </>
-        )}
-
-        {isMobile && (
-          <Button
-            theme='outline'
-            type='tertiary'
-            icon={<IconFilter />}
-            onClick={handleFilterClick}
+            }
           >
-            {t('筛选')}
-          </Button>
-        )}
+            <Button
+              theme='outline'
+              type='tertiary'
+              icon={<IconSetting />}
+              aria-haspopup='dialog'
+              aria-expanded={showDisplaySettings}
+            >
+              {t('显示设置')}
+            </Button>
+          </Popover>
+        </div>
       </div>
     );
   },

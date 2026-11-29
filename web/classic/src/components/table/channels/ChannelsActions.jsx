@@ -59,16 +59,15 @@ const ChannelsActions = ({
   t,
 }) => {
   return (
-    <div className='flex flex-col gap-2'>
+    <div className='classic-channel-operations'>
       {/* 第一行：批量操作按钮 + 设置开关 */}
-      <div className='flex flex-col md:flex-row justify-between gap-2'>
+      <div className='classic-channel-operations-row'>
         {/* 左侧：批量操作按钮 */}
-        <div className='flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto order-2 md:order-1'>
+        <div className='classic-channel-batch-actions'>
           <Button
             size='small'
             disabled={!enableBatchDelete}
             type='danger'
-            className='w-full md:w-auto'
             onClick={() => {
               Modal.confirm({
                 title: t('确定是否要删除所选通道？'),
@@ -85,7 +84,6 @@ const ChannelsActions = ({
             disabled={!enableBatchDelete}
             type='tertiary'
             onClick={() => setShowBatchSetTag(true)}
-            className='w-full md:w-auto'
           >
             {t('批量设置标签')}
           </Button>
@@ -217,7 +215,7 @@ const ChannelsActions = ({
               size='small'
               theme='light'
               type='tertiary'
-              className='w-full md:w-auto'
+              className='classic-channel-bulk-menu-trigger'
             >
               {t('批量操作')}
             </Button>
@@ -231,8 +229,8 @@ const ChannelsActions = ({
         </div>
 
         {/* 右侧：设置开关区域 */}
-        <div className='flex flex-col md:flex-row items-start md:items-center gap-2 w-full md:w-auto order-1 md:order-2'>
-          <div className='flex items-center justify-between w-full md:w-auto'>
+        <div className='classic-channel-settings-grid'>
+          <div className='classic-channel-setting'>
             <Typography.Text strong className='mr-2'>
               {t('使用ID排序')}
             </Typography.Text>
@@ -264,7 +262,7 @@ const ChannelsActions = ({
             />
           </div>
 
-          <div className='flex items-center justify-between w-full md:w-auto'>
+          <div className='classic-channel-setting'>
             <Typography.Text strong className='mr-2'>
               {t('开启批量操作')}
             </Typography.Text>
@@ -278,7 +276,7 @@ const ChannelsActions = ({
             />
           </div>
 
-          <div className='flex items-center justify-between w-full md:w-auto'>
+          <div className='classic-channel-setting'>
             <Typography.Text strong className='mr-2'>
               {t('标签聚合模式')}
             </Typography.Text>
@@ -294,7 +292,7 @@ const ChannelsActions = ({
             />
           </div>
 
-          <div className='flex items-center justify-between w-full md:w-auto'>
+          <div className='classic-channel-setting classic-channel-status-setting'>
             <Typography.Text strong className='mr-2'>
               {t('状态筛选')}
             </Typography.Text>

@@ -70,6 +70,8 @@ const EditTokenModal = (props) => {
   const [loading, setLoading] = useState(false);
   const isMobile = useIsMobile();
   const formApiRef = useRef(null);
+  const tokenLoadRequestRef = useRef(0);
+  const [loadedTokenId, setLoadedTokenId] = useState(null);
   const [models, setModels] = useState([]);
   const [groups, setGroups] = useState([]);
   const [showQuotaInput, setShowQuotaInput] = useState(false);
@@ -192,34 +194,45 @@ const EditTokenModal = (props) => {
     }
   };
 
-  const loadToken = async () => {
+  const loadToken = async (tokenId, requestId) => {
     setLoading(true);
-    let res = await API.get(`/api/token/${props.editingToken.id}`);
-    const { success, message, data } = res.data;
-    if (success) {
-      if (data.expired_time !== -1) {
-        data.expired_time = timestamp2string(data.expired_time);
-      }
-      if (data.model_limits !== '') {
-        data.model_limits = data.model_limits.split(',');
+    try {
+      const res = await API.get(`/api/token/${tokenId}`, {
+        skipErrorHandler: true,
+      });
+      if (requestId !== tokenLoadRequestRef.current) return;
+      const { success, message, data } = res.data;
+      if (success) {
+        if (data.expired_time !== -1) {
+          data.expired_time = timestamp2string(data.expired_time);
+        }
+        if (data.model_limits !== '') {
+          data.model_limits = data.model_limits.split(',');
+        } else {
+          data.model_limits = [];
+        }
+        data.groups = normalizeGroups(data.group);
+        data.remain_amount = Number(
+          quotaToDisplayAmount(data.remain_quota || 0).toFixed(6),
+        );
+        data.quota_period = data.quota_period || 'total';
+        data.quota_period_limit_amount = Number(
+          quotaToDisplayAmount(data.quota_period_limit || 0).toFixed(6),
+        );
+        if (formApiRef.current) {
+          formApiRef.current.setValues({ ...getInitValues(), ...data });
+          setLoadedTokenId(tokenId);
+        }
       } else {
-        data.model_limits = [];
+        showError(message);
       }
-      data.groups = normalizeGroups(data.group);
-      data.remain_amount = Number(
-        quotaToDisplayAmount(data.remain_quota || 0).toFixed(6),
-      );
-      data.quota_period = data.quota_period || 'total';
-      data.quota_period_limit_amount = Number(
-        quotaToDisplayAmount(data.quota_period_limit || 0).toFixed(6),
-      );
-      if (formApiRef.current) {
-        formApiRef.current.setValues({ ...getInitValues(), ...data });
+    } catch (error) {
+      if (requestId === tokenLoadRequestRef.current) showError(error);
+    } finally {
+      if (requestId === tokenLoadRequestRef.current) {
+        setLoading(false);
       }
-    } else {
-      showError(message);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -233,15 +246,23 @@ const EditTokenModal = (props) => {
   }, [props.editingToken.id]);
 
   useEffect(() => {
+    const requestId = ++tokenLoadRequestRef.current;
+    setLoadedTokenId(null);
     if (props.visiable) {
       if (isEdit) {
-        loadToken();
+        loadToken(props.editingToken.id, requestId);
       } else {
+        setLoading(false);
         formApiRef.current?.setValues(getInitValues());
       }
     } else {
+      setLoading(false);
       formApiRef.current?.reset();
     }
+    // Closing, changing targets, or unmounting invalidates the whole edit session.
+    return () => {
+      tokenLoadRequestRef.current += 1;
+    };
   }, [props.visiable, props.editingToken.id]);
 
   const generateRandomSuffix = () => {
@@ -257,6 +278,14 @@ const EditTokenModal = (props) => {
   };
 
   const submit = async (values) => {
+    // Never save previous/default values under a target that failed to load.
+    if (
+      !props.visiable ||
+      loading ||
+      (isEdit && loadedTokenId !== props.editingToken.id)
+    ) {
+      return;
+    }
     setLoading(true);
     if (isEdit) {
       let { tokenCount: _tc, ...localInputs } = values;
@@ -413,6 +442,7 @@ const EditTokenModal = (props) => {
               onClick={() => formApiRef.current?.submitForm()}
               icon={<IconSave />}
               loading={loading}
+              disabled={isEdit && loadedTokenId !== props.editingToken.id}
             >
               {t('提交')}
             </Button>

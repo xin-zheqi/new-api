@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 import React from 'react';
 import { Button } from '@douyinfe/semi-ui';
+import { Plus, Copy } from 'lucide-react';
 
 const RedemptionsActions = ({
   selectedKeys,
@@ -37,30 +38,37 @@ const RedemptionsActions = ({
   };
 
   return (
-    <div className='flex flex-wrap gap-2 w-full md:w-auto order-2 md:order-1'>
+    <div className='classic-redemption-actions'>
       <Button
         type='primary'
-        className='flex-1 md:flex-initial'
+        theme='solid'
+        icon={<Plus size={16} />}
         onClick={handleAddRedemption}
-        size='small'
+        size='default'
       >
         {t('添加兑换码')}
       </Button>
 
-      <Button
-        type='tertiary'
-        className='flex-1 md:flex-initial'
-        onClick={batchCopyRedemptions}
-        size='small'
-      >
-        {t('复制所选兑换码到剪贴板')}
-      </Button>
+      {selectedKeys.length > 0 && (
+        <div className='classic-redemption-selection'>
+          <span>{t('{{count}} selected', { count: selectedKeys.length })}</span>
+          <Button
+            type='tertiary'
+            icon={<Copy size={14} />}
+            onClick={batchCopyRedemptions}
+            size='default'
+          >
+            {t('复制所选兑换码到剪贴板')}
+          </Button>
+        </div>
+      )}
 
+      {/* Cleanup affects every invalid code, independently of row selection. */}
       <Button
         type='danger'
-        className='w-full md:w-auto'
+        theme='borderless'
         onClick={batchDeleteRedemptions}
-        size='small'
+        size='default'
       >
         {t('清除失效兑换码')}
       </Button>

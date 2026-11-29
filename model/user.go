@@ -654,46 +654,29 @@ func GetUserIdByAffCode(affCode string) (int, error) {
 }
 
 func DeleteUserById(id int) (err error) {
-	_, err = DeleteUserByIdWithTicketAttachments(id)
-	return err
-}
-
-func DeleteUserByIdWithTicketAttachments(id int) ([]string, error) {
 	if id == 0 {
-		return nil, errors.New("id 为空！")
+		return errors.New("id 为空！")
 	}
-	var storageNames []string
-	err := DB.Transaction(func(tx *gorm.DB) error {
+	err = DB.Transaction(func(tx *gorm.DB) error {
 		var user User
 		if err := lockForUpdate(tx).Select("id").Where("id = ?", id).First(&user).Error; err != nil {
 			return err
 		}
-		var err error
-		storageNames, err = deleteUserTicketsWithAttachments(tx, id)
-		if err != nil {
+		if err := deleteUserTicketsWithAttachments(tx, id); err != nil {
 			return err
 		}
 		return tx.Delete(&User{}, "id = ?", id).Error
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return storageNames, invalidateUserCache(id)
+	return invalidateUserCache(id)
 }
 
 func HardDeleteUserById(id int) error {
-	_, err := HardDeleteUserByIdWithTicketAttachments(id)
-	return err
-}
-
-// HardDeleteUserByIdWithTicketAttachments removes ticket rows in the same
-// transaction as the user. It returns opaque server-generated storage names
-// so the controller can delete files only after the database commit succeeds.
-func HardDeleteUserByIdWithTicketAttachments(id int) ([]string, error) {
 	if id == 0 {
-		return nil, errors.New("id 为空！")
+		return errors.New("id 为空！")
 	}
-	var storageNames []string
 	var tokens []Token
 	var deletedAuthVersion int64
 	err := DB.Transaction(func(tx *gorm.DB) error {
@@ -707,8 +690,7 @@ func HardDeleteUserByIdWithTicketAttachments(id int) ([]string, error) {
 				return err
 			}
 		}
-		storageNames, err = deleteUserTicketsWithAttachments(tx, id)
-		if err != nil {
+		if err := deleteUserTicketsWithAttachments(tx, id); err != nil {
 			return err
 		}
 		if err := deleteUserAuthenticationData(tx, id); err != nil {
@@ -717,7 +699,7 @@ func HardDeleteUserByIdWithTicketAttachments(id int) ([]string, error) {
 		return tx.Unscoped().Delete(&User{}, "id = ?", id).Error
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := publishCommittedUserAuthVersion(id, deletedAuthVersion); err != nil {
 		common.SysError(fmt.Sprintf("failed to publish auth tombstone after hard deleting user %d: %v", id, err))
@@ -728,31 +710,34 @@ func HardDeleteUserByIdWithTicketAttachments(id int) ([]string, error) {
 	if err := invalidateUserCache(id); err != nil {
 		common.SysError(fmt.Sprintf("failed to invalidate user cache after hard deleting user %d: %v", id, err))
 	}
-	return storageNames, nil
+	return nil
 }
 
-func deleteUserTicketsWithAttachments(tx *gorm.DB, userId int) ([]string, error) {
+func deleteUserTicketsWithAttachments(tx *gorm.DB, userId int) error {
 	var ticketIds []int
 	if err := tx.Model(&Ticket{}).Where("user_id = ?", userId).Pluck("id", &ticketIds).Error; err != nil {
-		return nil, err
+		return err
 	}
 	if len(ticketIds) == 0 {
-		return nil, nil
+		return nil
 	}
-	var storageNames []string
-	if err := tx.Model(&TicketAttachment{}).Where("ticket_id IN ?", ticketIds).Pluck("storage_name", &storageNames).Error; err != nil {
-		return nil, err
+	var blobIDs []string
+	if err := tx.Model(&TicketAttachment{}).Where("ticket_id IN ? AND blob_id <> ''", ticketIds).Pluck("blob_id", &blobIDs).Error; err != nil {
+		return err
 	}
 	if err := tx.Where("ticket_id IN ?", ticketIds).Delete(&TicketAttachment{}).Error; err != nil {
-		return nil, err
+		return err
+	}
+	if err := DeleteStoredBlobs(tx, blobIDs); err != nil {
+		return err
 	}
 	if err := tx.Where("ticket_id IN ?", ticketIds).Delete(&TicketMessage{}).Error; err != nil {
-		return nil, err
+		return err
 	}
 	if err := tx.Where("id IN ?", ticketIds).Delete(&Ticket{}).Error; err != nil {
-		return nil, err
+		return err
 	}
-	return storageNames, nil
+	return nil
 }
 
 func inviteUser(inviterId int) error {
@@ -913,7 +898,7 @@ func (user *User) finishInsert(inviterId int, rewardPolicy RegistrationRewardPol
 	if common.QuotaForNewUser > 0 && !rewardPolicy.SkipInitialQuota {
 		RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("新用户注册赠送 %s", logger.LogQuota(common.QuotaForNewUser)))
 	}
-	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() && !rewardPolicy.SkipInviteReward {
+	if inviterId != 0 && common.IsInvitationRewardEnabled() && operation_setting.IsPaymentComplianceConfirmed() && !rewardPolicy.SkipInviteReward {
 		if common.QuotaForInvitee > 0 {
 			_ = IncreaseUserQuota(user.Id, common.QuotaForInvitee, true)
 			RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("使用邀请码赠送 %s", logger.LogQuota(common.QuotaForInvitee)))
@@ -983,7 +968,7 @@ func (user *User) FinalizeOAuthUserCreationWithRewardPolicy(inviterId int, rewar
 	if common.QuotaForNewUser > 0 && !rewardPolicy.SkipInitialQuota {
 		RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("新用户注册赠送 %s", logger.LogQuota(common.QuotaForNewUser)))
 	}
-	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() && !rewardPolicy.SkipInviteReward {
+	if inviterId != 0 && common.IsInvitationRewardEnabled() && operation_setting.IsPaymentComplianceConfirmed() && !rewardPolicy.SkipInviteReward {
 		if common.QuotaForInvitee > 0 {
 			_ = IncreaseUserQuota(user.Id, common.QuotaForInvitee, true)
 			RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("使用邀请码赠送 %s", logger.LogQuota(common.QuotaForInvitee)))

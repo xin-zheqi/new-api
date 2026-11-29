@@ -52,14 +52,22 @@ export function isRoot() {
   return user.role >= 100;
 }
 
-export function getSystemName() {
-  let system_name = localStorage.getItem('system_name');
+export function getSystemName(status) {
+  // A present but empty setting resets branding instead of reviving old cache.
+  const system_name = Object.prototype.hasOwnProperty.call(
+    status ?? {},
+    'system_name',
+  )
+    ? status.system_name
+    : localStorage.getItem('system_name');
   if (!system_name) return 'New API';
   return system_name;
 }
 
-export function getLogo() {
-  let logo = localStorage.getItem('logo');
+export function getLogo(status) {
+  const logo = Object.prototype.hasOwnProperty.call(status ?? {}, 'logo')
+    ? status.logo
+    : localStorage.getItem('logo');
   if (!logo) return '/logo.png';
   return logo;
 }
@@ -1072,7 +1080,6 @@ const DEFAULT_PRICING_FILTERS = {
   showWithRecharge: false,
   currency: 'USD',
   showRatio: false,
-  viewMode: 'card',
   tokenUnit: 'M',
   filterGroup: 'all',
   filterQuotaType: 'all',
@@ -1088,7 +1095,6 @@ export const resetPricingFilters = ({
   setShowWithRecharge,
   setCurrency,
   setShowRatio,
-  setViewMode,
   setFilterGroup,
   setFilterQuotaType,
   setFilterEndpointType,
@@ -1101,7 +1107,6 @@ export const resetPricingFilters = ({
   setShowWithRecharge?.(DEFAULT_PRICING_FILTERS.showWithRecharge);
   setCurrency?.(DEFAULT_PRICING_FILTERS.currency);
   setShowRatio?.(DEFAULT_PRICING_FILTERS.showRatio);
-  setViewMode?.(DEFAULT_PRICING_FILTERS.viewMode);
   setTokenUnit?.(DEFAULT_PRICING_FILTERS.tokenUnit);
   setFilterGroup?.(DEFAULT_PRICING_FILTERS.filterGroup);
   setFilterQuotaType?.(DEFAULT_PRICING_FILTERS.filterQuotaType);

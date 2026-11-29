@@ -38,6 +38,7 @@ func TestPeriodicTokenQuotaReservesAndSettlesAcrossDatabaseDialects(t *testing.T
 			require.NoError(t, err)
 			connection, err := db.DB()
 			require.NoError(t, err)
+			require.False(t, db.Migrator().HasTable(&Token{}), "requires an empty dedicated token quota test database")
 			previousDB := DB
 			previousRedis := common.RedisEnabled
 			mainType, logType := common.MainDatabaseType(), common.LogDatabaseType()
@@ -49,6 +50,9 @@ func TestPeriodicTokenQuotaReservesAndSettlesAcrossDatabaseDialects(t *testing.T
 				common.RedisEnabled = previousRedis
 				common.SetDatabaseTypes(mainType, logType)
 				_ = connection.Close()
+			})
+			t.Cleanup(func() {
+				assert.NoError(t, db.Migrator().DropTable(&Token{}))
 			})
 			require.NoError(t, db.AutoMigrate(&Token{}))
 			start := QuotaPeriodStart(QuotaPeriodDay, time.Now())

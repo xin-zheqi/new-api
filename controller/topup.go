@@ -234,6 +234,7 @@ func GetTopUpInfo(c *gin.Context) {
 		"enable_waffo_pancake_topup":       complianceConfirmed && enableWaffoPancake,
 		"enable_wechat_topup":              enableWechat,
 		"enable_redemption":                complianceConfirmed,
+		"invitation_reward_enabled":        common.IsInvitationRewardEnabled(),
 		"payment_compliance_confirmed":     complianceConfirmed,
 		"payment_compliance_terms_version": operation_setting.CurrentComplianceTermsVersion,
 		"waffo_pay_methods": func() interface{} {

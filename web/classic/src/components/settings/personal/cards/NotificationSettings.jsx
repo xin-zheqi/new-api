@@ -22,7 +22,6 @@ import {
   Button,
   Typography,
   Card,
-  Avatar,
   Form,
   Radio,
   Toast,
@@ -368,7 +367,7 @@ const NotificationSettings = ({
 
   return (
     <Card
-      className='!rounded-2xl shadow-sm border-0'
+      className='classic-personal-section classic-personal-notifications'
       footer={
         <div className='flex justify-end gap-3'>
           {activeTabKey === 'sidebar' ? (
@@ -400,19 +399,9 @@ const NotificationSettings = ({
       }
     >
       {/* 卡片头部 */}
-      <div className='flex items-center mb-4'>
-        <Avatar size='small' color='blue' className='mr-3 shadow-md'>
-          <Bell size={16} />
-        </Avatar>
-        <div>
-          <Typography.Text className='text-lg font-medium'>
-            {t('其他设置')}
-          </Typography.Text>
-          <div className='text-xs text-gray-600'>
-            {t('通知、价格和隐私相关设置')}
-          </div>
-        </div>
-      </div>
+      <header className='classic-personal-section-heading'>
+        <h2>{t('其他设置')}</h2>
+      </header>
 
       <Form
         getFormApi={(api) => (formApiRef.current = api)}
@@ -421,7 +410,7 @@ const NotificationSettings = ({
       >
         {() => (
           <Tabs
-            type='card'
+            type='line'
             defaultActiveKey='notification'
             onChange={(key) => setActiveTabKey(key)}
           >

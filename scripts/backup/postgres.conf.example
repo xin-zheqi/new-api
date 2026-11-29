@@ -20,7 +20,7 @@ BACKUP_PATHS=(
   "$DEPLOY_DIR/data"
 )
 # Add every Compose override, external secret file, reverse-proxy configuration,
-# separate CONTENT_AUDIT_DIR, and any separately deployed frontend release files.
+# and any separately deployed frontend release files.
 # Include logs only if needed; these are not a substitute for LOG_SQL_DSN backup.
 
 # Redis snapshot is optional. Do not automatically restore it over a live cache.

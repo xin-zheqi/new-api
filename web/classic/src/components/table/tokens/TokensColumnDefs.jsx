@@ -583,6 +583,7 @@ export const getTokensColumns = ({
     {
       title: t('名称'),
       dataIndex: 'name',
+      className: 'classic-token-name',
     },
     {
       title: t('状态'),

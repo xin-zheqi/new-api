@@ -21,14 +21,33 @@ import { TokenSafetySection } from '../general/token-safety-section'
 import { EmailSettingsSection } from '../integrations/email-settings-section'
 import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
 import { WorkerSettingsSection } from '../integrations/worker-settings-section'
+import {
+  parseHeaderNavModules,
+  serializeHeaderNavModules,
+} from '../maintenance/config'
+import { HeaderNavigationSection } from '../maintenance/header-navigation-section'
 import { LogSettingsSection } from '../maintenance/log-settings-section'
 import { PerformanceSection } from '../maintenance/performance-section'
 import { UpdateCheckerSection } from '../maintenance/update-checker-section'
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
 import { InvoiceSettingsSection } from './invoice-settings-section'
+import { ModelSafetyAlignmentSection } from './model-safety-alignment-section'
 
 const OPERATIONS_SECTIONS = [
+  {
+    id: 'header-navigation',
+    titleKey: 'Header navigation',
+    build: (settings: OperationsSettings) => {
+      const config = parseHeaderNavModules(settings.HeaderNavModules)
+      return (
+        <HeaderNavigationSection
+          config={config}
+          initialSerialized={serializeHeaderNavModules(config)}
+        />
+      )
+    },
+  },
   {
     id: 'behavior',
     titleKey: 'System Behavior',
@@ -38,6 +57,17 @@ const OPERATIONS_SECTIONS = [
           DefaultCollapseSidebar: settings.DefaultCollapseSidebar,
           DemoSiteEnabled: settings.DemoSiteEnabled,
           SelfUseModeEnabled: settings.SelfUseModeEnabled,
+        }}
+      />
+    ),
+  },
+  {
+    id: 'model-safety-alignment',
+    titleKey: 'Model Safety Alignment',
+    build: (settings: OperationsSettings) => (
+      <ModelSafetyAlignmentSection
+        defaultValues={{
+          UpstreamRiskRecordingEnabled: settings.UpstreamRiskRecordingEnabled,
         }}
       />
     ),

@@ -1,0 +1,239 @@
+/* Channel controls carry destructive and provider-wide actions; keep search,
+   scoped actions, and persistent preferences visually distinct. */
+.classic-channel-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.classic-channel-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  min-height: 36px;
+}
+
+.classic-channel-page-header h1 {
+  margin: 0;
+  color: var(--semi-color-text-0);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-channel-primary-actions,
+.classic-channel-filter-toolbar,
+.classic-channel-filter-actions,
+.classic-channel-operations,
+.classic-channel-operations-row,
+.classic-channel-batch-actions,
+.classic-channel-settings-grid,
+.classic-channel-setting {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-channel-primary-actions {
+  justify-content: flex-end;
+}
+
+.classic-channel-panel.semi-card {
+  height: calc(100dvh - 170px);
+  min-height: 440px;
+  max-height: calc(100dvh - 170px);
+}
+
+.classic-channel-panel > .semi-card-header {
+  flex: 0 0 auto;
+  padding: 12px 20px 0 !important;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-channel-panel > .semi-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px 16px !important;
+}
+
+.classic-channel-panel > .semi-card-footer {
+  flex: 0 0 auto;
+  padding: 16px 20px 20px;
+}
+
+.classic-channel-tabs .semi-tabs-bar {
+  margin-bottom: 0;
+}
+
+.classic-channel-tab-count {
+  color: var(--semi-color-text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-channel-toolbar {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-channel-filter-toolbar {
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.classic-channel-filter-actions {
+  flex: 0 0 auto;
+}
+
+.classic-channel-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.classic-channel-search-form,
+.classic-channel-search-form .semi-form-field {
+  margin-bottom: 0 !important;
+}
+
+.classic-channel-search-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-channel-keyword-field {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.classic-channel-model-field {
+  flex: 0 1 180px;
+  min-width: 150px;
+}
+
+.classic-channel-group-field {
+  flex: 0 1 150px;
+  min-width: 130px;
+}
+
+.classic-channel-operations-row {
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.classic-channel-batch-actions {
+  flex: 0 1 auto;
+}
+
+.classic-channel-settings-grid {
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+
+.classic-channel-setting {
+  gap: 6px;
+  color: var(--semi-color-text-1);
+  white-space: nowrap;
+}
+
+.classic-channel-status-setting .semi-select {
+  width: 136px;
+}
+
+.classic-channel-table .semi-table-thead > tr > .semi-table-row-head {
+  color: var(--semi-color-text-1);
+  font-weight: 600;
+}
+
+.classic-channel-table .semi-table-row:hover > .semi-table-row-cell {
+  background: var(--semi-color-fill-0);
+}
+
+@media (max-width: 1000px) {
+  .classic-channel-filter-toolbar {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .classic-channel-filter-actions {
+    justify-content: flex-end;
+  }
+
+  .classic-channel-operations-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .classic-channel-settings-grid {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  .classic-channel-page {
+    gap: 12px;
+  }
+
+  .classic-channel-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .classic-channel-page-header h1 {
+    font-size: 22px;
+  }
+
+  .classic-channel-primary-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .classic-channel-panel.semi-card {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .classic-channel-panel > .semi-card-header {
+    padding: 8px 12px 0 !important;
+  }
+
+  .classic-channel-panel > .semi-card-body {
+    overflow: visible;
+    padding: 0 12px 12px !important;
+  }
+
+  .classic-channel-panel > .semi-card-footer {
+    padding: 14px 12px 16px;
+  }
+
+  .classic-channel-search-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .classic-channel-keyword-field,
+  .classic-channel-model-field,
+  .classic-channel-group-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .classic-channel-batch-actions {
+    width: 100%;
+  }
+
+  .classic-channel-settings-grid {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

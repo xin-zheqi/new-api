@@ -25,18 +25,12 @@ import {
   SideSheet,
   Space,
   Spin,
-  Typography,
-  Card,
-  Tag,
-  Avatar,
   Form,
   Row,
   Col,
 } from '@douyinfe/semi-ui';
-import { IconSave, IconClose, IconUserAdd } from '@douyinfe/semi-icons';
+import { IconSave, IconClose } from '@douyinfe/semi-icons';
 import { useTranslation } from 'react-i18next';
-
-const { Text, Title } = Typography;
 
 const AddUserModal = (props) => {
   const { t } = useTranslation();
@@ -73,23 +67,18 @@ const AddUserModal = (props) => {
   return (
     <>
       <SideSheet
-        placement={'left'}
-        title={
-          <Space>
-            <Tag color='green' shape='circle'>
-              {t('新建')}
-            </Tag>
-            <Title heading={4} className='m-0'>
-              {t('添加用户')}
-            </Title>
-          </Space>
-        }
+        className='classic-user-editor'
+        placement='right'
+        title={t('添加用户')}
         bodyStyle={{ padding: '0' }}
         visible={props.visible}
         width={isMobile ? '100%' : 600}
         footer={
-          <div className='flex justify-end bg-white'>
+          <div className='classic-user-editor-footer'>
             <Space>
+              <Button theme='light' type='tertiary' onClick={handleCancel}>
+                {t('取消')}
+              </Button>
               <Button
                 theme='solid'
                 onClick={() => formApiRef.current?.submitForm()}
@@ -98,18 +87,9 @@ const AddUserModal = (props) => {
               >
                 {t('提交')}
               </Button>
-              <Button
-                theme='light'
-                type='primary'
-                onClick={handleCancel}
-                icon={<IconClose />}
-              >
-                {t('取消')}
-              </Button>
             </Space>
           </div>
         }
-        closeIcon={null}
         onCancel={() => handleCancel()}
       >
         <Spin spinning={loading}>
@@ -123,20 +103,7 @@ const AddUserModal = (props) => {
               formApiRef.current?.scrollToError();
             }}
           >
-            <div className='p-2'>
-              <Card className='!rounded-2xl shadow-sm border-0'>
-                <div className='flex items-center mb-2'>
-                  <Avatar size='small' color='blue' className='mr-2 shadow-md'>
-                    <IconUserAdd size={16} />
-                  </Avatar>
-                  <div>
-                    <Text className='text-lg font-medium'>{t('用户信息')}</Text>
-                    <div className='text-xs text-gray-600'>
-                      {t('创建新用户账户')}
-                    </div>
-                  </div>
-                </div>
-
+            <div className='classic-user-editor-content'>
                 <Row gutter={12}>
                   <Col span={24}>
                     <Form.Input
@@ -174,7 +141,6 @@ const AddUserModal = (props) => {
                     />
                   </Col>
                 </Row>
-              </Card>
             </div>
           </Form>
         </Spin>

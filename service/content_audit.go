@@ -180,18 +180,18 @@ func clippedAuditMetadata(value string, limit int) string {
 	return strings.ToValidUTF8(value[:limit-3], "") + "..."
 }
 
-// Cleanup continues while auditing is disabled. One bounded goroutine and a
-// timed DELETE avoid per-record timers, unbounded queues and content caches.
+// Cleanup continues on the master while auditing is disabled. The records
+// are shared, so replicas need no cleanup loop or additional database work.
 func RunContentAuditRetention(ctx context.Context) {
+	if !common.IsMasterNode {
+		return
+	}
 	ticker := time.NewTicker(10 * time.Minute)
 	defer ticker.Stop()
 	for {
 		cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		if err := model.PurgeExpiredContentAuditRecords(cleanupCtx, time.Now()); err != nil {
 			common.SysError("content audit retention cleanup failed")
-		}
-		if err := model.PruneOrphanContentAuditDetails(cleanupCtx); err != nil {
-			common.SysError("content audit orphan cleanup failed")
 		}
 		cancel()
 		select {

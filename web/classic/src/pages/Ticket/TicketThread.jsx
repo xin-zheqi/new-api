@@ -20,9 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Avatar,
-  Banner,
   Button,
-  Divider,
   Empty,
   Spin,
   Tag,
@@ -93,13 +91,12 @@ const TicketThread = ({
   const messageLimitReached =
     Number(ticket.message_count ?? messages.length) >= TICKET_MESSAGE_LIMIT;
   const canReply = canReplyToTicket(ticket, admin) && !messageLimitReached;
-  const replyPlaceholder = canReply
-    ? t('请输入回复内容')
-    : isClosed
-      ? t('工单已结束，无法继续回复')
-      : admin
-        ? t('正在等待用户回复')
-        : t('正在等待管理员回复');
+  let replyPlaceholder = t('请输入回复内容');
+  if (!canReply) {
+    if (isClosed) replyPlaceholder = t('工单已结束，无法继续回复');
+    else if (admin) replyPlaceholder = t('正在等待用户回复');
+    else replyPlaceholder = t('正在等待管理员回复');
+  }
 
   const submitReply = async () => {
     const trimmedContent = content.trim();
@@ -112,8 +109,8 @@ const TicketThread = ({
   };
 
   return (
-    <div className='flex min-h-0 flex-col'>
-      <div className='flex flex-wrap items-start justify-between gap-3'>
+    <div className='classic-ticket-thread'>
+      <header className='classic-ticket-thread-heading'>
         <div className='min-w-0'>
           <div className='flex flex-wrap items-center gap-2'>
             <Title heading={4} className='m-0 break-words'>
@@ -123,7 +120,7 @@ const TicketThread = ({
               {statusMeta.label}
             </Tag>
           </div>
-          <div className='mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--semi-color-text-2)]'>
+          <div className='classic-ticket-thread-meta'>
             <span>
               {t('工单编号')}: #{ticket.id}
             </span>
@@ -164,26 +161,16 @@ const TicketThread = ({
             </Button>
           )}
         </div>
+      </header>
+
+      <div className='classic-ticket-status-note' role='status'>
+        {messageLimitReached
+          ? t('此工单已达到 100 条消息上限，不能继续回复。管理员可以结束工单。')
+          : statusMeta.description}
       </div>
 
-      <Banner
-        type={isClosed ? 'info' : canReply ? 'success' : 'warning'}
-        description={
-          messageLimitReached
-            ? t(
-                '此工单已达到 100 条消息上限，不能继续回复。管理员可以结束工单。',
-              )
-            : statusMeta.description
-        }
-        closeIcon={null}
-        className='mt-3 !rounded-md'
-      />
-
-      <Divider margin='16px' />
-
       <div
-        className='min-h-[260px] flex-1 space-y-4 overflow-y-auto pr-1'
-        style={{ maxHeight: admin ? 'calc(100vh - 390px)' : '58vh' }}
+        className={`classic-ticket-messages${admin ? ' classic-ticket-messages-admin' : ''}`}
         role='log'
         aria-label={`${t('工单编号')} #${ticket.id}`}
         aria-live='polite'
@@ -195,42 +182,30 @@ const TicketThread = ({
           messages.map((message) => {
             const fromAdmin = message.sender_role === 'admin';
             const ownMessage = admin ? fromAdmin : !fromAdmin;
+            let senderLabel = t('我');
+            if (fromAdmin) senderLabel = t('管理员');
+            else if (admin) senderLabel = getTicketUserLabel(ticket, t);
             return (
-              <div
+              <article
                 key={message.id}
-                className={`flex items-start gap-2 ${ownMessage ? 'flex-row-reverse' : ''}`}
+                className='classic-ticket-message'
+                data-own={ownMessage}
               >
                 <Avatar
                   size='small'
                   color={fromAdmin ? 'blue' : 'grey'}
-                  style={{ flexShrink: 0 }}
+                  className='classic-ticket-message-avatar'
+                  aria-hidden='true'
                 >
                   {fromAdmin ? <ShieldCheck size={15} /> : <User size={15} />}
                 </Avatar>
-                <div
-                  className={`min-w-0 max-w-[min(82%,720px)] ${ownMessage ? 'text-right' : 'text-left'}`}
-                >
-                  <div className='mb-1 flex items-center gap-2 text-xs text-[var(--semi-color-text-2)]'>
-                    <span className={ownMessage ? 'ml-auto' : ''}>
-                      {fromAdmin
-                        ? t('管理员')
-                        : admin
-                          ? getTicketUserLabel(ticket, t)
-                          : t('我')}
-                    </span>
+                <div className='classic-ticket-message-main'>
+                  <div className='classic-ticket-message-meta'>
+                    <strong>{senderLabel}</strong>
                     <span>{formatTicketTime(message.created_at)}</span>
                   </div>
-                  <div
-                    className={`inline-block max-w-full rounded-md px-3 py-2 text-left ${
-                      ownMessage
-                        ? 'bg-[var(--semi-color-primary)] text-white'
-                        : 'bg-[var(--semi-color-fill-0)] text-[var(--semi-color-text-0)]'
-                    }`}
-                  >
-                    <div
-                      className='whitespace-pre-wrap break-words text-sm leading-6'
-                      style={{ overflowWrap: 'anywhere' }}
-                    >
+                  <div className='classic-ticket-message-body'>
+                    <div className='classic-ticket-message-content'>
                       {message.content}
                     </div>
                     {message.attachment && (
@@ -243,16 +218,14 @@ const TicketThread = ({
                     )}
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      <Divider margin='16px' />
-
-      <div className='space-y-2'>
+      <div className='classic-ticket-composer'>
         <div className='flex items-center justify-between gap-3'>
           <label
             htmlFor={`ticket-reply-${ticket.id}`}
@@ -281,7 +254,7 @@ const TicketThread = ({
             }
           }}
         />
-        <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
+        <div className='classic-ticket-composer-actions'>
           <TicketImagePicker
             file={image}
             onChange={setImage}

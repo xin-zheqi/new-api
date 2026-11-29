@@ -29,6 +29,7 @@ import ErrorBoundary from '../common/ErrorBoundary';
 import React, { useContext, useEffect, useState } from 'react';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { useSidebarCollapsed } from '../../hooks/common/useSidebarCollapsed';
+import { WorkspaceNavigationProvider } from '../../hooks/common/useWorkspaceNavigation';
 import { useTranslation } from 'react-i18next';
 import {
   API,
@@ -36,21 +37,24 @@ import {
   getSystemName,
   showError,
   setStatusData,
+  applyFaviconToDom,
 } from '../../helpers';
 import { UserContext } from '../../context/User';
 import { StatusContext } from '../../context/Status';
+import { isImmersiveHome } from '../../helpers/headerNavModules';
 import { useLocation } from 'react-router-dom';
 import { normalizeLanguage } from '../../i18n/language';
 const { Sider, Content, Header } = Layout;
 
 const PageLayout = () => {
   const [userState, userDispatch] = useContext(UserContext);
-  const [, statusDispatch] = useContext(StatusContext);
+  const [statusState, statusDispatch] = useContext(StatusContext);
   const isMobile = useIsMobile();
   const [collapsed, , setCollapsed] = useSidebarCollapsed();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { i18n } = useTranslation();
   const location = useLocation();
+  const immersiveHome = isImmersiveHome(statusState?.status, location.pathname);
 
   const cardProPages = [
     '/console/channel',
@@ -77,7 +81,8 @@ const PageLayout = () => {
   const isInvoiceRoute =
     location.pathname === '/console/invoice' ||
     location.pathname === '/console/invoice/admin';
-  const isIdentityReviewRoute = location.pathname === '/console/identity-reviews';
+  const isIdentityReviewRoute =
+    location.pathname === '/console/identity-reviews';
   const showSider = isConsoleRoute && (!isMobile || drawerOpen);
   const isFixedLayout = isConsoleRoute || location.pathname === '/pricing';
 
@@ -120,18 +125,15 @@ const PageLayout = () => {
   useEffect(() => {
     loadUser().catch(console.error);
     loadStatus().catch(console.error);
-    let systemName = getSystemName();
-    if (systemName) {
-      document.title = systemName;
-    }
-    let logo = getLogo();
-    if (logo) {
-      let linkElement = document.querySelector("link[rel~='icon']");
-      if (linkElement) {
-        linkElement.href = logo;
-      }
-    }
   }, []);
+
+  useEffect(() => {
+    document.title = getSystemName(statusState?.status);
+    // Keep the neutral HTML icon until the current site's settings arrive.
+    if (statusState?.status) {
+      applyFaviconToDom(getLogo(statusState.status));
+    }
+  }, [statusState?.status]);
 
   useEffect(() => {
     let preferredLang;
@@ -169,98 +171,103 @@ const PageLayout = () => {
         overflow: isFixedLayout && !isMobile ? 'hidden' : 'visible',
       }}
     >
-      <Header
-        style={{
-          padding: 0,
-          height: 'auto',
-          lineHeight: 'normal',
-          position: 'fixed',
-          width: '100%',
-          top: 0,
-          zIndex: 100,
-        }}
-      >
-        <HeaderBar
-          onMobileMenuToggle={() => setDrawerOpen((prev) => !prev)}
-          drawerOpen={drawerOpen}
-        />
-      </Header>
-      <Layout
-        style={{
-          overflow: isFixedLayout && !isMobile ? 'auto' : 'visible',
-          display: 'flex',
-          flexDirection: 'column',
-          flex: '1 1 auto',
-        }}
-      >
-        {showSider && (
-          <Sider
-            className='app-sider'
-            style={{
-              position: 'fixed',
-              left: 0,
-              top: '64px',
-              zIndex: 99,
-              border: 'none',
-              paddingRight: '0',
-              width: 'var(--sidebar-current-width)',
-            }}
-          >
-            <SiderBar
-              onNavigate={() => {
-                if (isMobile) setDrawerOpen(false);
-              }}
-            />
-          </Sider>
-        )}
-        <Layout
+      {!immersiveHome && (
+        <Header
           style={{
-            marginLeft: isMobile
-              ? '0'
-              : showSider
-                ? 'var(--sidebar-current-width)'
-                : '0',
-            flex: '1 1 auto',
-            display: 'flex',
-            flexDirection: 'column',
-            minHeight: 0,
+            padding: 0,
+            height: 'auto',
+            lineHeight: 'normal',
+            position: 'fixed',
+            width: '100%',
+            top: 0,
+            zIndex: 100,
           }}
         >
-          <Content
-            className={isFixedLayout ? undefined : 'public-page-content'}
+          <HeaderBar
+            onMobileMenuToggle={() => setDrawerOpen((prev) => !prev)}
+            drawerOpen={drawerOpen}
+          />
+        </Header>
+      )}
+      <WorkspaceNavigationProvider enabled={isConsoleRoute}>
+        <Layout
+          style={{
+            overflow: isFixedLayout && !isMobile ? 'auto' : 'visible',
+            display: 'flex',
+            flexDirection: 'column',
+            flex: '1 1 auto',
+          }}
+        >
+          {showSider && (
+            <Sider
+              className='app-sider'
+              style={{
+                position: 'fixed',
+                left: 0,
+                top: '64px',
+                zIndex: 99,
+                border: 'none',
+                paddingRight: '0',
+                width: 'var(--sidebar-current-width)',
+              }}
+            >
+              <SiderBar
+                onNavigate={() => {
+                  if (isMobile) setDrawerOpen(false);
+                }}
+              />
+            </Sider>
+          )}
+          <Layout
             style={{
-              flex: isFixedLayout ? '1 0 auto' : '1 1 auto',
-              overflowY: isFixedLayout && !isMobile ? 'hidden' : 'visible',
-              WebkitOverflowScrolling: 'touch',
-              padding: isInvoiceRoute || isIdentityReviewRoute
-                ? isMobile
-                  ? '69px 5px 5px'
-                  : '88px 24px 24px'
-                : shouldInnerPadding
-                  ? isMobile
-                    ? '5px'
-                    : '24px'
+              marginLeft: isMobile
+                ? '0'
+                : showSider
+                  ? 'var(--sidebar-current-width)'
                   : '0',
-              position: 'relative',
+              flex: '1 1 auto',
+              display: 'flex',
+              flexDirection: 'column',
               minHeight: 0,
             }}
           >
-            <ErrorBoundary>
-              <App />
-            </ErrorBoundary>
-          </Content>
-          {!shouldHideFooter && (
-            <Layout.Footer
+            <Content
+              className={isFixedLayout ? undefined : 'public-page-content'}
               style={{
-                flex: '0 0 auto',
-                width: '100%',
+                flex: isFixedLayout ? '1 0 auto' : '1 1 auto',
+                overflowY: isFixedLayout && !isMobile ? 'hidden' : 'visible',
+                WebkitOverflowScrolling: 'touch',
+                padding:
+                  isInvoiceRoute || isIdentityReviewRoute
+                    ? isMobile
+                      ? '69px 5px 5px'
+                      : '88px 24px 24px'
+                    : shouldInnerPadding
+                      ? isMobile
+                        ? '5px'
+                        : '24px'
+                      : '0',
+                position: 'relative',
+                minHeight: 0,
               }}
             >
-              <FooterBar />
-            </Layout.Footer>
-          )}
+              <ErrorBoundary>
+                <App />
+              </ErrorBoundary>
+            </Content>
+            {!shouldHideFooter && !immersiveHome && (
+              <Layout.Footer
+                style={{
+                  flex: '0 0 auto',
+                  width: '100%',
+                }}
+              >
+                <FooterBar />
+              </Layout.Footer>
+            )}
+          </Layout>
         </Layout>
-      </Layout>
+      </WorkspaceNavigationProvider>
       <PromoPopup />
       <IdentitySelectionModal />
       <ToastContainer />

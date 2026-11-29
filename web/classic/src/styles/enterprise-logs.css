@@ -1,0 +1,284 @@
+/*
+Copyright (C) 2025 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+/* Logs are intentionally denser than resource pages: the table is the
+   primary work surface, while the header and filter rows establish scope. */
+.classic-log-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.classic-log-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+
+.classic-log-page-header h1 {
+  margin: 0;
+  color: var(--semi-color-text-0);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-log-panel.semi-card {
+  min-width: 0;
+  height: calc(100dvh - 160px);
+  min-height: 440px;
+  max-height: calc(100dvh - 160px);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 10px;
+  background: var(--semi-color-bg-1);
+  box-shadow: none;
+}
+
+.classic-log-panel > .semi-card-header {
+  flex: 0 0 auto;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-log-panel > .semi-card-body {
+  /* The results receive every pixel released by collapsing the filter header. */
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 20px 20px !important;
+}
+
+.classic-log-panel > .semi-card-footer {
+  flex: 0 0 auto;
+  padding: 16px 20px 20px;
+}
+
+.classic-log-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
+  margin: 0;
+}
+
+.classic-log-stat-loading {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 800px;
+  min-width: 0;
+}
+
+.classic-log-stat {
+  min-width: 0;
+  padding: 0 20px 0 0;
+}
+
+.classic-log-stat + .classic-log-stat {
+  padding-left: 20px;
+  border-left: 1px solid var(--semi-color-border);
+}
+
+.classic-log-stat dt {
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.classic-log-stat dd {
+  margin: 4px 0 0;
+  color: var(--semi-color-text-0);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.classic-log-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 28px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.classic-log-filters {
+  width: 100%;
+}
+
+.classic-log-filter-primary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.classic-log-filter-primary-row > .classic-log-date-range {
+  flex: 0 1 420px;
+  min-width: 0;
+}
+
+.classic-log-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.classic-log-advanced {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.classic-log-advanced[hidden] {
+  display: none;
+}
+
+.classic-log-advanced .semi-form-field {
+  min-width: 0;
+  padding: 0;
+}
+
+.classic-log-advanced .semi-form-field-label {
+  margin-bottom: 6px;
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+}
+
+.classic-log-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 9px;
+  color: var(--semi-color-primary);
+  background: var(--semi-color-primary-light-default);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-log-filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.classic-log-filter-buttons .classic-log-filter-primary {
+  min-width: 64px;
+}
+
+.classic-log-table {
+  margin-top: 16px;
+}
+
+.classic-log-table .classic-record-card .border-dashed {
+  border-style: solid;
+}
+
+@media (max-width: 1023px) {
+  .classic-log-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .classic-log-page {
+    gap: 12px;
+  }
+
+  .classic-log-page-header h1 {
+    font-size: 22px;
+  }
+
+  .classic-log-toolbar {
+    display: none;
+  }
+
+  .classic-log-panel > .semi-card-header {
+    padding: 14px 12px !important;
+  }
+
+  .classic-log-panel.semi-card {
+    /* Full record cards need page scrolling on a phone. A viewport-locked
+       panel would leave no usable results area below the visible filters. */
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .classic-log-panel > .semi-card-body {
+    padding: 0 12px 16px !important;
+    overflow: visible;
+  }
+
+  .classic-log-panel > .semi-card-footer {
+    padding: 14px 12px 16px;
+  }
+
+  .classic-log-stat-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+
+  .classic-log-stat {
+    padding-right: 10px;
+  }
+
+  .classic-log-stat + .classic-log-stat {
+    padding-left: 10px;
+  }
+
+  .classic-log-stat dt {
+    font-size: 12px;
+  }
+
+  .classic-log-stat dd {
+    font-size: 16px;
+  }
+
+  .classic-log-stat:nth-child(4) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .classic-log-filter-primary-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .classic-log-filter-primary-row > .classic-log-date-range {
+    flex: 0 1 auto;
+  }
+
+  .classic-log-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .classic-log-filter-buttons {
+    justify-content: flex-start;
+  }
+}

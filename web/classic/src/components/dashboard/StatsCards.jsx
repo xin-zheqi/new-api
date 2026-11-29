@@ -34,12 +34,12 @@ const StatsCards = ({
   const { t } = useTranslation();
   return (
     <div className='mb-4'>
-      <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4'>
+      <div className='classic-stats-band grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4'>
         {groupedStatsData.map((group, idx) => (
           <Card
             key={idx}
             {...CARD_PROPS}
-            className={`${group.color} border-0 !rounded-2xl w-full`}
+            className='classic-stat-card w-full'
             title={group.title}
           >
             <div className='space-y-4'>
@@ -51,15 +51,15 @@ const StatsCards = ({
                 >
                   <div className='flex items-center'>
                     <Avatar
-                      className='mr-3'
+                      className='classic-stat-icon mr-3'
                       size='small'
                       color={item.avatarColor}
                     >
                       {item.icon}
                     </Avatar>
                     <div>
-                      <div className='text-xs text-gray-500'>{item.title}</div>
-                      <div className='text-lg font-semibold'>
+                      <div className='classic-stat-label'>{item.title}</div>
+                      <div className='classic-stat-value'>
                         <Skeleton
                           loading={loading}
                           active
@@ -83,7 +83,7 @@ const StatsCards = ({
                   {item.title === t('当前余额') ? (
                     <Tag
                       color='white'
-                      shape='circle'
+                      shape='square'
                       size='large'
                       onClick={(e) => {
                         e.stopPropagation();

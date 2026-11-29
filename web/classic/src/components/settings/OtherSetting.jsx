@@ -58,7 +58,6 @@ const OtherSetting = () => {
     About: '',
     HomePageContent: '',
   });
-  let [loading, setLoading] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [statusState, statusDispatch] = useContext(StatusContext);
   const [updateData, setUpdateData] = useState({
@@ -67,20 +66,15 @@ const OtherSetting = () => {
   });
 
   const updateOption = async (key, value) => {
-    setLoading(true);
-    try {
-      const res = await API.put('/api/option/', {
-        key,
-        value,
-      });
-      const { success, message } = res.data;
-      if (!success) {
-        throw new Error(message || t('更新失败'));
-      }
-      setInputs((inputs) => ({ ...inputs, [key]: value }));
-    } finally {
-      setLoading(false);
+    const res = await API.put('/api/option/', {
+      key,
+      value,
+    });
+    const { success, message } = res.data;
+    if (!success) {
+      throw new Error(message || t('更新失败'));
     }
+    setInputs((inputs) => ({ ...inputs, [key]: value }));
   };
 
   const [loadingInput, setLoadingInput] = useState({
@@ -217,6 +211,9 @@ const OtherSetting = () => {
     try {
       setLoadingInput((loadingInput) => ({ ...loadingInput, Logo: true }));
       await updateOption('Logo', inputs.Logo);
+      const nextStatus = { ...statusState?.status, logo: inputs.Logo };
+      statusDispatch({ type: 'set', payload: nextStatus });
+      setStatusData(nextStatus);
       showSuccess('Logo 已更新');
     } catch (error) {
       console.error('Logo 更新失败', error);

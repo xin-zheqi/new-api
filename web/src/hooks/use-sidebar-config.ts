@@ -60,6 +60,7 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
   },
   admin: {
     enabled: true,
+    upstream_risk: true,
     channel: true,
     models: true,
     redemption: true,
@@ -123,6 +124,7 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/users': { section: 'admin', module: 'user' },
   '/support-tickets/admin': { section: 'admin', module: 'ticket' },
   '/identity-reviews': { section: 'admin', module: 'user' },
+  '/upstream-risk': { section: 'admin', module: 'upstream_risk' },
   '/redemption-codes': { section: 'admin', module: 'redemption' },
   '/subscriptions': { section: 'admin', module: 'subscription' },
   '/subscriptions/users': { section: 'admin', module: 'subscription' },

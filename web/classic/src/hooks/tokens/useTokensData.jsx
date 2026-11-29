@@ -84,11 +84,8 @@ export const useTokensData = (openFluentNotification, openCCSwitchModal) => {
   // Close edit modal
   const closeEdit = () => {
     setShowEdit(false);
-    setTimeout(() => {
-      setEditingToken({
-        id: undefined,
-      });
-    }, 500);
+    // Both entry points set the target before opening. A delayed reset here
+    // could erase the next token when the editor is reopened during animation.
   };
 
   // Sync page data from API response
@@ -306,8 +303,7 @@ export const useTokensData = (openFluentNotification, openCCSwitchModal) => {
   // Search tokens function
   const searchTokens = async (page = 1, size = pageSize) => {
     const normalizedPage = Number.isInteger(page) && page > 0 ? page : 1;
-    const normalizedSize =
-      Number.isInteger(size) && size > 0 ? size : pageSize;
+    const normalizedSize = Number.isInteger(size) && size > 0 ? size : pageSize;
 
     const { searchKeyword, searchToken } = getFormValues();
     if (searchKeyword === '' && searchToken === '') {

@@ -1,0 +1,178 @@
+/* Redemption codes combine sensitive credentials with administrative cleanup.
+   Keep the search path clear and expose destructive cleanup separately. */
+.classic-redemption-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.classic-redemption-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  min-height: 36px;
+}
+
+.classic-redemption-page-header h1 {
+  margin: 0;
+  color: var(--semi-color-text-0);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-redemption-actions,
+.classic-redemption-toolbar,
+.classic-redemption-filter-fields,
+.classic-redemption-filter-actions,
+.classic-redemption-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-redemption-selection {
+  padding-left: 12px;
+  border-left: 1px solid var(--semi-color-border);
+  color: var(--semi-color-text-1);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-redemption-toolbar {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.classic-redemption-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.classic-redemption-filter-fields {
+  width: 100%;
+}
+
+.classic-redemption-search-field {
+  flex: 0 1 280px;
+  min-width: 200px;
+}
+
+.classic-redemption-panel.semi-card {
+  height: calc(100dvh - 170px);
+  min-height: 440px;
+  max-height: calc(100dvh - 170px);
+}
+
+.classic-redemption-panel > .semi-card-header {
+  flex: 0 0 auto;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-redemption-panel > .semi-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px 16px !important;
+}
+
+.classic-redemption-panel > .semi-card-footer {
+  flex: 0 0 auto;
+  padding: 16px 20px 20px;
+}
+
+.classic-redemption-table .semi-table-thead > tr > .semi-table-row-head {
+  color: var(--semi-color-text-1);
+  font-weight: 600;
+}
+
+.classic-redemption-name {
+  color: var(--semi-color-text-0);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.classic-redemption-amount {
+  color: var(--semi-color-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-redemption-table .semi-table-row:hover > .semi-table-row-cell {
+  background: var(--semi-color-fill-0);
+}
+
+@media (max-width: 767px) {
+  .classic-redemption-page {
+    gap: 12px;
+  }
+
+  .classic-redemption-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .classic-redemption-page-header h1 {
+    font-size: 22px;
+  }
+
+  .classic-redemption-actions {
+    width: 100%;
+  }
+
+  .classic-redemption-actions > .semi-button {
+    flex: 1 1 auto;
+  }
+
+  .classic-redemption-selection {
+    flex: 1 1 100%;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--semi-color-border);
+    border-left: 0;
+  }
+
+  .classic-redemption-toolbar {
+    align-items: stretch;
+  }
+
+  .classic-redemption-filters {
+    flex-basis: 100%;
+  }
+
+  .classic-redemption-filter-fields {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .classic-redemption-search-field {
+    flex: 0 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .classic-redemption-panel.semi-card {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .classic-redemption-filter-actions > .semi-button {
+    flex: 1 1 auto;
+  }
+
+  .classic-redemption-panel > .semi-card-header {
+    padding: 14px 12px !important;
+  }
+
+  .classic-redemption-panel > .semi-card-body {
+    padding: 0 12px 12px !important;
+  }
+
+  .classic-redemption-panel > .semi-card-footer {
+    padding: 14px 12px 16px;
+  }
+}

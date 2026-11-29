@@ -127,6 +127,10 @@ SESSION_COOKIE_TRUSTED_URL=https://panel.example.com,https://admin.example.com
 
 ## 可信代理与 IP 限流
 
+应用内的 IP 限流（Redis 和内存）、令牌 IP 白名单、登录会话、审计和访问日志统一使用 `common.GetClientIP`：优先采用 `X-New-Api-Real-IP` 中合法的单个 IPv4/IPv6 地址；请求头缺失或无效时才回退到 Gin `ClientIP()`。Responses WebSocket 在握手时确定客户端 IP，后续消息沿用该地址。
+
+`X-New-Api-Real-IP` 是内部反代协议头，当前不会受 `TRUSTED_PROXIES` 限制。因此反代必须覆盖客户端传来的同名头（例如 Nginx `proxy_set_header X-New-Api-Real-IP $remote_addr;`），并限制应用端口只能由可信反代访问。以下 `TRUSTED_PROXIES` 配置仅控制 Gin 回退逻辑；即使设置为 `none`，合法的内部 IP 头仍具有优先权。
+
 Gin 默认会信任所有代理提供的客户端 IP 请求头。本项目改为兼顾常见反代拓扑和公网直连安全的三态配置：
 
 - 未配置、空字符串或纯空白的 `TRUSTED_PROXIES` 默认信任 `127.0.0.0/8`、`::1`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16` 和 `fc00::/7`，并输出启动告警。该默认值覆盖同机 Nginx、Docker Compose 和常见内网反代；公网直连地址不在列表中，其伪造的 `X-Forwarded-For` 会被忽略。

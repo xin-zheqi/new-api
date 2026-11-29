@@ -48,6 +48,7 @@ import AccountDeleteModal from './personal/modals/AccountDeleteModal';
 import ChangePasswordModal from './personal/modals/ChangePasswordModal';
 import SecureVerificationModal from '../common/modals/SecureVerificationModal';
 import { useSecureVerification } from '../../hooks/common/useSecureVerification';
+import './personal/personal-settings.css';
 
 const PersonalSetting = () => {
   const [userState, userDispatch] = useContext(UserContext);
@@ -577,9 +578,12 @@ const PersonalSetting = () => {
   };
 
   return (
-    <div className='mt-[60px]'>
+    <div className='classic-personal-page mt-[60px]'>
       <div className='flex justify-center'>
-        <div className='w-full max-w-7xl mx-auto px-2'>
+        <div className='classic-personal-container w-full max-w-7xl mx-auto px-2'>
+          <header className='classic-personal-page-heading'>
+            <h1>{t('个人设置')}</h1>
+          </header>
           {/* 顶部用户信息区域 */}
           <UserInfoHeader t={t} userState={userState} />
 
@@ -596,7 +600,7 @@ const PersonalSetting = () => {
           )}
 
           {/* 账户管理和其他设置 */}
-          <div className='grid grid-cols-1 xl:grid-cols-2 items-start gap-4 md:gap-6 mt-4 md:mt-6'>
+          <div className='classic-personal-settings-grid grid grid-cols-1 xl:grid-cols-2 items-start gap-4 md:gap-6 mt-4 md:mt-6'>
             {/* 左侧：账户管理设置 */}
             <div className='flex flex-col gap-4 md:gap-6'>
               <AccountManagement

@@ -26,7 +26,6 @@ const UsersFilters = ({
   setFormApi,
   searchUsers,
   loadUsers,
-  activePage,
   pageSize,
   groupOptions,
   loading,
@@ -58,25 +57,29 @@ const UsersFilters = ({
       layout='horizontal'
       trigger='change'
       stopValidateWithError={false}
-      className='w-full md:w-auto order-1 md:order-2'
+      className='classic-users-filters'
     >
-      <div className='flex flex-col md:flex-row items-center gap-2 w-full md:w-auto'>
-        <div className='relative w-full md:w-64'>
+      <div className='classic-users-filter-grid'>
+        <div className='classic-users-search-field'>
           <Form.Input
             field='searchKeyword'
             prefix={<IconSearch />}
             placeholder={t('支持搜索用户的 ID、用户名、显示名称和邮箱地址')}
+            aria-label={t('用户名')}
             showClear
             pure
-            size='small'
           />
         </div>
-        <div className='w-full md:w-48'>
+        <div className='classic-users-group-field'>
+          <span id='searchGroup-label' className='sr-only'>
+            {t('分组')}
+          </span>
           <Form.Select
             field='searchGroup'
             placeholder={t('选择分组')}
+            aria-label={t('分组')}
             optionList={groupOptions}
-            onChange={(value) => {
+            onChange={() => {
               // Group change triggers automatic search
               setTimeout(() => {
                 searchUsers(1, pageSize);
@@ -85,25 +88,17 @@ const UsersFilters = ({
             className='w-full'
             showClear
             pure
-            size='small'
           />
         </div>
-        <div className='flex gap-2 w-full md:w-auto'>
+        <div className='classic-users-filter-actions'>
           <Button
             type='tertiary'
             htmlType='submit'
             loading={loading || searching}
-            className='flex-1 md:flex-initial md:w-auto'
-            size='small'
           >
             {t('查询')}
           </Button>
-          <Button
-            type='tertiary'
-            onClick={handleReset}
-            className='flex-1 md:flex-initial md:w-auto'
-            size='small'
-          >
+          <Button type='tertiary' onClick={handleReset}>
             {t('重置')}
           </Button>
         </div>

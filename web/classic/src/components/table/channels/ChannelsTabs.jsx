@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React from 'react';
-import { Tabs, TabPane, Tag } from '@douyinfe/semi-ui';
+import { Tabs, TabPane } from '@douyinfe/semi-ui';
 import { CHANNEL_OPTIONS } from '../../../constants';
 import { getChannelIcon } from '../../../helpers';
 
@@ -29,7 +29,6 @@ const ChannelsTabs = ({
   channelTypeCounts,
   availableTypeKeys,
   loadChannels,
-  activePage,
   pageSize,
   idSort,
   setActivePage,
@@ -46,22 +45,19 @@ const ChannelsTabs = ({
   return (
     <Tabs
       activeKey={activeTypeKey}
-      type='card'
+      type='line'
       collapsible
       onChange={handleTabChange}
-      className='mb-2'
+      className='classic-channel-tabs'
     >
       <TabPane
         itemKey='all'
         tab={
           <span className='flex items-center gap-2'>
             {t('全部')}
-            <Tag
-              color={activeTypeKey === 'all' ? 'red' : 'grey'}
-              shape='circle'
-            >
+            <span className='classic-channel-tab-count'>
               {channelTypeCounts['all'] || 0}
-            </Tag>
+            </span>
           </span>
         }
       />
@@ -79,12 +75,7 @@ const ChannelsTabs = ({
               <span className='flex items-center gap-2'>
                 {getChannelIcon(option.value)}
                 {option.label}
-                <Tag
-                  color={activeTypeKey === key ? 'red' : 'grey'}
-                  shape='circle'
-                >
-                  {count}
-                </Tag>
+                <span className='classic-channel-tab-count'>{count}</span>
               </span>
             }
           />

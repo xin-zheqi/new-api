@@ -17,10 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React from 'react';
+import React, { useId, useState } from 'react';
 import { Button, Form } from '@douyinfe/semi-ui';
-import { IconSearch } from '@douyinfe/semi-icons';
-
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconSearch,
+} from '@douyinfe/semi-icons';
 import { DATE_RANGE_PRESETS } from '../../../constants/console.constants';
 
 const LogsFilters = ({
@@ -37,21 +40,37 @@ const LogsFilters = ({
   isAdminUser,
   t,
 }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [filterValues, setFilterValues] = useState(formInitValues || {});
+  const advancedId = useId();
+  const fields = [
+    ...(isAdminUser ? [{ field: 'username', label: t('用户名称') }] : []),
+    { field: 'token_name', label: t('令牌名称') },
+    { field: 'model_name', label: t('模型名称') },
+    ...(isAdminUser ? [{ field: 'channel', label: t('渠道 ID') }] : []),
+    { field: 'group', label: t('分组') },
+    { field: 'request_id', label: t('Request ID') },
+  ];
+  const extraCount =
+    fields.filter(
+      ({ field }) => String(filterValues[field] ?? '').trim() !== '',
+    ).length + (Number(filterValues.logType || 0) !== 0 ? 1 : 0);
+
   return (
     <Form
       initValues={formInitValues}
       getFormApi={(api) => setFormApi(api)}
       onSubmit={refresh}
+      onValueChange={setFilterValues}
       allowEmpty={true}
       autoComplete='off'
       layout='vertical'
       trigger='change'
       stopValidateWithError={false}
     >
-      <div className='flex flex-col gap-2'>
-        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2'>
-          {/* 时间选择器 */}
-          <div className='col-span-1 lg:col-span-2'>
+      <div className='classic-log-filters'>
+        <div className='classic-log-filter-primary-row'>
+          <div className='classic-log-date-range'>
             <Form.DatePicker
               field='dateRange'
               className='w-full'
@@ -67,98 +86,10 @@ const LogsFilters = ({
               }))}
             />
           </div>
-
-          {/* 其他搜索字段 */}
-          <Form.Input
-            field='token_name'
-            prefix={<IconSearch />}
-            placeholder={t('令牌名称')}
-            showClear
-            pure
-            size='small'
-          />
-
-          <Form.Input
-            field='model_name'
-            prefix={<IconSearch />}
-            placeholder={t('模型名称')}
-            showClear
-            pure
-            size='small'
-          />
-
-          <Form.Input
-            field='group'
-            prefix={<IconSearch />}
-            placeholder={t('分组')}
-            showClear
-            pure
-            size='small'
-          />
-
-          <Form.Input
-            field='request_id'
-            prefix={<IconSearch />}
-            placeholder={t('Request ID')}
-            showClear
-            pure
-            size='small'
-          />
-
-          {isAdminUser && (
-            <>
-              <Form.Input
-                field='channel'
-                prefix={<IconSearch />}
-                placeholder={t('渠道 ID')}
-                showClear
-                pure
-                size='small'
-              />
-              <Form.Input
-                field='username'
-                prefix={<IconSearch />}
-                placeholder={t('用户名称')}
-                showClear
-                pure
-                size='small'
-              />
-            </>
-          )}
-        </div>
-
-        {/* 操作按钮区域 */}
-        <div className='flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3'>
-          {/* 日志类型选择器 */}
-          <div className='w-full sm:w-auto'>
-            <Form.Select
-              field='logType'
-              placeholder={t('日志类型')}
-              className='w-full sm:w-auto min-w-[120px]'
-              showClear
-              pure
-              onChange={() => {
-                // 延迟执行搜索，让表单值先更新
-                setTimeout(() => {
-                  refresh();
-                }, 0);
-              }}
-              size='small'
-            >
-              <Form.Select.Option value='0'>{t('全部')}</Form.Select.Option>
-              <Form.Select.Option value='1'>{t('充值')}</Form.Select.Option>
-              <Form.Select.Option value='2'>{t('消费')}</Form.Select.Option>
-              <Form.Select.Option value='3'>{t('管理')}</Form.Select.Option>
-              <Form.Select.Option value='4'>{t('系统')}</Form.Select.Option>
-              <Form.Select.Option value='5'>{t('错误')}</Form.Select.Option>
-              <Form.Select.Option value='6'>{t('退款')}</Form.Select.Option>
-              <Form.Select.Option value='7'>{t('登录')}</Form.Select.Option>
-            </Form.Select>
-          </div>
-
-          <div className='flex flex-wrap gap-2 w-full sm:w-auto justify-end'>
+          <div className='classic-log-filter-buttons'>
             <Button
-              type='tertiary'
+              type='primary'
+              className='classic-log-filter-primary'
               htmlType='submit'
               loading={loading}
               size='small'
@@ -167,21 +98,46 @@ const LogsFilters = ({
             </Button>
             <Button
               type='tertiary'
+              htmlType='button'
+              size='small'
               onClick={() => {
                 if (formApi) {
                   formApi.reset();
                   setLogType(0);
-                  setTimeout(() => {
-                    refresh();
-                  }, 100);
+                  setTimeout(() => refresh(), 100);
                 }
               }}
-              size='small'
             >
               {t('重置')}
             </Button>
             <Button
               type='tertiary'
+              htmlType='button'
+              size='small'
+              icon={
+                expanded ? (
+                  <IconChevronUp aria-hidden='true' />
+                ) : (
+                  <IconChevronDown aria-hidden='true' />
+                )
+              }
+              aria-expanded={expanded}
+              aria-controls={advancedId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? t('收起') : t('More filters')}
+              {extraCount > 0 && (
+                <span
+                  className='classic-log-filter-count'
+                  title={t('{{count}} selected', { count: extraCount })}
+                >
+                  {extraCount}
+                </span>
+              )}
+            </Button>
+            <Button
+              type='tertiary'
+              htmlType='button'
               onClick={() => setShowColumnSelector(true)}
               size='small'
             >
@@ -198,6 +154,45 @@ const LogsFilters = ({
               {exportingLogs ? t('Exporting...') : t('Export table')}
             </Button>
           </div>
+        </div>
+        {/* Keep fields mounted: collapsing the form must never unregister or clear an applied filter. */}
+        <div
+          id={advancedId}
+          hidden={!expanded}
+          className='classic-log-advanced classic-log-filter-grid'
+        >
+          {fields.map(({ field, label }) => (
+            <Form.Input
+              key={field}
+              field={field}
+              label={label}
+              prefix={<IconSearch />}
+              placeholder={label}
+              showClear
+              size='small'
+            />
+          ))}
+          <Form.Select
+            field='logType'
+            label={t('日志类型')}
+            placeholder={t('日志类型')}
+            className='w-full'
+            showClear
+            size='small'
+            onChange={() => {
+              // The form commits its value before the existing automatic query runs.
+              setTimeout(() => refresh(), 0);
+            }}
+          >
+            <Form.Select.Option value='0'>{t('全部')}</Form.Select.Option>
+            <Form.Select.Option value='1'>{t('充值')}</Form.Select.Option>
+            <Form.Select.Option value='2'>{t('消费')}</Form.Select.Option>
+            <Form.Select.Option value='3'>{t('管理')}</Form.Select.Option>
+            <Form.Select.Option value='4'>{t('系统')}</Form.Select.Option>
+            <Form.Select.Option value='5'>{t('错误')}</Form.Select.Option>
+            <Form.Select.Option value='6'>{t('退款')}</Form.Select.Option>
+            <Form.Select.Option value='7'>{t('登录')}</Form.Select.Option>
+          </Form.Select>
         </div>
       </div>
     </Form>

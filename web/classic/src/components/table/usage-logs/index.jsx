@@ -29,24 +29,29 @@ import ParamOverrideModal from './modals/ParamOverrideModal';
 import { useLogsData } from '../../../hooks/usage-logs/useUsageLogsData';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { createCardProPagination } from '../../../helpers/utils';
+import '../../../styles/enterprise-logs.css';
 
 const LogsPage = () => {
   const logsData = useLogsData();
   const isMobile = useIsMobile();
 
   return (
-    <>
+    <div className='classic-log-page'>
       {/* Modals */}
       <ColumnSelectorModal {...logsData} />
       <UserInfoModal {...logsData} />
       <ChannelAffinityUsageCacheModal {...logsData} />
       <ParamOverrideModal {...logsData} />
 
-      {/* Main Content */}
+      <header className='classic-log-page-header'>
+        <h1>{logsData.t('使用日志')}</h1>
+      </header>
       <CardPro
+        className='classic-log-panel'
         type='type2'
         statsArea={<LogsActions {...logsData} />}
         searchArea={<LogsFilters {...logsData} />}
+        collapseMobileActions={false}
         paginationArea={createCardProPagination({
           currentPage: logsData.activePage,
           pageSize: logsData.pageSize,
@@ -58,9 +63,11 @@ const LogsPage = () => {
         })}
         t={logsData.t}
       >
-        <LogsTable {...logsData} />
+        <div className='classic-log-table'>
+          <LogsTable {...logsData} />
+        </div>
       </CardPro>
-    </>
+    </div>
   );
 };
 

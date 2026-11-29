@@ -1,0 +1,258 @@
+/*
+Copyright (C) 2025 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+/* User administration keeps search next to the results. Display options stay
+   secondary, while account changes retain their existing confirmation flow. */
+.classic-users-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.classic-users-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  min-height: 36px;
+}
+
+.classic-users-page-header h1 {
+  margin: 0;
+  color: var(--semi-color-text-0);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-users-toolbar,
+.classic-users-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.classic-users-toolbar {
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.classic-users-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.classic-users-filter-grid {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-users-search-field {
+  flex: 0 1 380px;
+  min-width: 240px;
+}
+
+.classic-users-group-field {
+  flex: 0 1 160px;
+  min-width: 120px;
+}
+
+.classic-users-display-options {
+  flex: 0 0 auto;
+}
+
+.classic-users-panel.semi-card {
+  height: calc(100dvh - 170px);
+  min-height: 440px;
+  max-height: calc(100dvh - 170px);
+}
+
+.classic-users-panel > .semi-card-header {
+  flex: 0 0 auto;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-users-panel > .semi-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px 16px !important;
+}
+
+.classic-users-panel > .semi-card-footer {
+  flex: 0 0 auto;
+  padding: 16px 20px 20px;
+}
+
+.classic-users-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--semi-color-text-0);
+  font-weight: 500;
+}
+
+.classic-users-remark {
+  color: var(--semi-color-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.classic-users-quota {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 136px;
+  color: var(--semi-color-text-0);
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-users-quota-values {
+  white-space: nowrap;
+}
+
+.classic-users-quota-total {
+  color: var(--semi-color-text-2);
+}
+
+.classic-users-invitation {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--semi-color-text-1);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.classic-users-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.classic-user-editor .semi-sidesheet-header {
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-user-editor .semi-sidesheet-title {
+  color: var(--semi-color-text-0);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.classic-user-editor-content {
+  padding: 16px 24px 24px;
+}
+
+.classic-user-editor-footer {
+  display: flex;
+  justify-content: flex-end;
+  background: var(--semi-color-bg-2);
+}
+
+.classic-user-editor-section.semi-card {
+  border: 0;
+  border-bottom: 1px solid var(--semi-color-border);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.classic-user-editor-section > .semi-card-body {
+  padding: 16px 0 24px;
+}
+
+.classic-user-editor-section .semi-avatar {
+  border-radius: 6px;
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+  box-shadow: none;
+}
+
+@media (max-width: 1000px) {
+  .classic-users-toolbar {
+    align-items: flex-start;
+  }
+
+  .classic-users-search-field {
+    flex: 1 1 240px;
+  }
+}
+
+@media (max-width: 767px) {
+  .classic-users-page {
+    gap: 12px;
+  }
+
+  .classic-users-page-header h1 {
+    font-size: 22px;
+  }
+
+  .classic-users-toolbar {
+    display: block;
+  }
+
+  .classic-users-filter-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+
+  .classic-users-search-field {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .classic-users-group-field {
+    min-width: 0;
+  }
+
+  .classic-users-panel.semi-card {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .classic-users-panel > .semi-card-header {
+    padding: 14px 12px !important;
+  }
+
+  .classic-users-panel > .semi-card-body {
+    overflow: visible;
+    padding: 12px !important;
+  }
+
+  .classic-users-panel > .semi-card-footer {
+    padding: 14px 12px 16px;
+  }
+
+  .classic-user-editor-content {
+    padding: 12px 20px 20px;
+  }
+}

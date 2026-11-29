@@ -1,0 +1,71 @@
+@import 'tailwindcss' source(none);
+@import 'tw-animate-css';
+@import '../styles/theme.css';
+@source '.';
+@source '../components/ui/button.tsx';
+@source '../components/ui/badge.tsx';
+@source '../components/ui/input.tsx';
+@source '../components/ui/field.tsx';
+@source '../components/ui/native-select.tsx';
+@source '../components/ui/dialog.tsx';
+@source '../components/ui/table.tsx';
+@source '../components/ui/toggle.tsx';
+@source '../components/ui/toggle-group.tsx';
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground m-0 min-w-80 antialiased;
+    font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+}
+
+:root {
+  --background: oklch(0.975 0.004 250);
+  --primary: oklch(0.47 0.16 259);
+  --primary-foreground: white;
+  --ring: oklch(0.55 0.15 259);
+}
+
+.panel-surface {
+  @apply bg-card rounded-xl border shadow-xs;
+}
+.panel-label {
+  @apply text-muted-foreground text-xs font-medium tracking-wide;
+}
+.panel-number {
+  @apply text-2xl font-semibold tracking-tight tabular-nums;
+}
+
+.panel-node {
+  --node-background: hsl(var(--node-hue) 65% 94%);
+  --node-foreground: hsl(var(--node-hue) 65% 22%);
+  --node-border: hsl(var(--node-hue) 45% 77%);
+  background-color: var(--node-background);
+  color: var(--node-foreground);
+  border-color: var(--node-border);
+}
+
+.dark .panel-node {
+  --node-background: hsl(var(--node-hue) 40% 18%);
+  --node-foreground: hsl(var(--node-hue) 65% 85%);
+  --node-border: hsl(var(--node-hue) 35% 40%);
+}
+
+@media (max-width: 767px) {
+  input,
+  select {
+    font-size: 16px !important;
+  }
+}

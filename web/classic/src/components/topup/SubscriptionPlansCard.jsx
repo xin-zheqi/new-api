@@ -26,7 +26,6 @@ import {
   Pagination,
   Select,
   Skeleton,
-  Space,
   Tag,
   Tooltip,
   Typography,
@@ -40,7 +39,7 @@ import {
   submitHttpCheckoutForm,
 } from '../../helpers';
 import { getCurrencyConfig } from '../../helpers/render';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import SubscriptionPurchaseModal from './modals/SubscriptionPurchaseModal';
 import WechatPayModal from './modals/WechatPayModal';
 import {
@@ -361,7 +360,7 @@ const SubscriptionPlansCard = ({
             </div>
           </Card>
           {/* 套餐列表骨架屏 */}
-          <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 w-full px-1'>
+          <div className='classic-wallet-plans'>
             {[1, 2, 3].map((i) => (
               <Card
                 key={i}
@@ -394,12 +393,15 @@ const SubscriptionPlansCard = ({
           </div>
         </div>
       ) : (
-        <Space vertical style={{ width: '100%' }} spacing={8}>
+        <div className='classic-wallet-subscriptions'>
           {/* 当前订阅状态 */}
-          <Card className='!rounded-xl w-full' bodyStyle={{ padding: '12px' }}>
-            <div className='flex items-center justify-between mb-2 gap-3'>
+          <Card
+            className='classic-wallet-current w-full'
+            bodyStyle={{ padding: 24 }}
+          >
+            <div className='classic-subscription-heading flex items-center justify-between mb-2 gap-3'>
               <div className='flex items-center gap-2 flex-1 min-w-0'>
-                <Text strong>{t('我的订阅')}</Text>
+                <h2>{t('我的订阅')}</h2>
                 {hasActiveSubscription ? (
                   <Tag
                     color='white'
@@ -449,6 +451,7 @@ const SubscriptionPlansCard = ({
                   size='small'
                   theme='light'
                   type='tertiary'
+                  aria-label={t('刷新')}
                   icon={
                     <RefreshCw
                       size={12}
@@ -492,9 +495,12 @@ const SubscriptionPlansCard = ({
                       subscription?.status === 'active' && !isExpired;
 
                     return (
-                      <div key={subscription?.id || subIndex}>
+                      <div
+                        className='classic-wallet-subscription'
+                        key={subscription?.id || subIndex}
+                      >
                         {/* 订阅概要 */}
-                        <div className='flex items-center justify-between text-xs mb-2'>
+                        <div className='classic-subscription-overview flex items-center justify-between text-sm mb-2'>
                           <div className='flex items-center gap-2'>
                             <span className='font-medium'>
                               {planTitle
@@ -526,7 +532,7 @@ const SubscriptionPlansCard = ({
                             </span>
                           )}
                         </div>
-                        <div className='text-xs text-gray-500 mb-2'>
+                        <div className='classic-subscription-details text-xs text-gray-500 mb-2'>
                           {isActive
                             ? t('至')
                             : isCancelled
@@ -537,34 +543,47 @@ const SubscriptionPlansCard = ({
                           ).toLocaleString()}
                         </div>
                         {isActive && subscription?.next_reset_time > 0 && (
-                          <div className='text-xs text-gray-500 mb-2'>
+                          <div className='classic-subscription-details text-xs text-gray-500 mb-2'>
                             {t('下一次重置')}:{' '}
                             {new Date(
                               subscription.next_reset_time * 1000,
                             ).toLocaleString()}
                           </div>
                         )}
-                        <div className='text-xs text-gray-500 mb-2'>
-                          {t('总额度')}:{' '}
-                          {totalAmount > 0 ? (
-                            <Tooltip
-                              content={`${t('原生额度')}：${usedAmount}/${totalAmount} · ${t('剩余')} ${remainAmount}`}
-                            >
-                              <span>
-                                {renderQuota(usedAmount)}/
-                                {renderQuota(totalAmount)} · {t('剩余')}{' '}
-                                {renderQuota(remainAmount)}
-                              </span>
-                            </Tooltip>
-                          ) : (
-                            t('不限')
-                          )}
+                        <dl className='classic-wallet-subscription-amounts'>
+                          <div>
+                            <dt>{t('已用')}</dt>
+                            <dd>{renderQuota(usedAmount)}</dd>
+                          </div>
+                          <div>
+                            <dt>{t('总额度')}</dt>
+                            <dd>
+                              {totalAmount > 0
+                                ? renderQuota(totalAmount)
+                                : t('不限')}
+                            </dd>
+                          </div>
                           {totalAmount > 0 && (
-                            <span className='ml-2'>
-                              {t('已用')} {usagePercent}%
-                            </span>
+                            <div>
+                              <dt>{t('剩余')}</dt>
+                              <dd>{renderQuota(remainAmount)}</dd>
+                            </div>
                           )}
-                        </div>
+                        </dl>
+                        {totalAmount > 0 && (
+                          <div className='classic-wallet-subscription-usage'>
+                            <meter
+                              min={0}
+                              max={totalAmount}
+                              value={Math.max(
+                                0,
+                                Math.min(usedAmount, totalAmount),
+                              )}
+                              aria-label={`${planTitle || t('订阅')} #${subscription?.id} ${t('已用')}`}
+                            />
+                            <span>{usagePercent}%</span>
+                          </div>
+                        )}
                         {!isLast && <Divider margin={12} />}
                       </div>
                     );
@@ -592,168 +611,162 @@ const SubscriptionPlansCard = ({
 
           {/* 可购买套餐 - 标准定价卡片 */}
           {!mySubscriptionsOnly && plans.length > 0 ? (
-            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 w-full px-1'>
-              {plans.map((p, index) => {
-                const plan = p?.plan;
-                const totalAmount = Number(plan?.total_amount || 0);
-                const { symbol, rate } = getCurrencyConfig();
-                const price = Number(plan?.price_amount || 0);
-                const convertedPrice = price * rate;
-                const displayPrice = convertedPrice.toFixed(
-                  Number.isInteger(convertedPrice) ? 0 : 2,
-                );
-                const isPopular = index === 0 && plans.length > 1;
-                const limit = Number(plan?.max_purchase_per_user || 0);
-                const limitLabel = limit > 0 ? `${t('限购')} ${limit}` : null;
-                const totalLabel =
-                  totalAmount > 0
-                    ? `${t('总额度')}: ${renderQuota(totalAmount)}`
-                    : `${t('总额度')}: ${t('不限')}`;
-                const upgradeLabel = plan?.upgrade_group
-                  ? `${t('升级分组')}: ${plan.upgrade_group}`
-                  : null;
-                const resetLabel =
-                  formatSubscriptionResetPeriod(plan, t) === t('不重置')
-                    ? null
-                    : `${t('额度重置')}: ${formatSubscriptionResetPeriod(plan, t)}`;
-                const planBenefits = [
-                  {
-                    label: `${t('有效期')}: ${formatSubscriptionDuration(plan, t)}`,
-                  },
-                  resetLabel ? { label: resetLabel } : null,
-                  totalAmount > 0
-                    ? {
-                        label: totalLabel,
-                        tooltip: `${t('原生额度')}：${totalAmount}`,
-                      }
-                    : { label: totalLabel },
-                  limitLabel ? { label: limitLabel } : null,
-                  upgradeLabel ? { label: upgradeLabel } : null,
-                ].filter(Boolean);
+            <section
+              className='classic-wallet-plan-section'
+              aria-label={t('订阅套餐')}
+            >
+              <h2>{t('订阅套餐')}</h2>
+              {/* Follow the available container width, including the recharge column. */}
+              <div className='classic-wallet-plans'>
+                {plans.map((p) => {
+                  const plan = p?.plan;
+                  const totalAmount = Number(plan?.total_amount || 0);
+                  const { symbol, rate } = getCurrencyConfig();
+                  const price = Number(plan?.price_amount || 0);
+                  const convertedPrice = price * rate;
+                  const displayPrice = convertedPrice.toFixed(
+                    Number.isInteger(convertedPrice) ? 0 : 2,
+                  );
+                  const limit = Number(plan?.max_purchase_per_user || 0);
+                  const limitLabel = limit > 0 ? `${t('限购')} ${limit}` : null;
+                  const totalLabel =
+                    totalAmount > 0
+                      ? `${t('总额度')}: ${renderQuota(totalAmount)}`
+                      : `${t('总额度')}: ${t('不限')}`;
+                  const upgradeLabel = plan?.upgrade_group
+                    ? `${t('升级分组')}: ${plan.upgrade_group}`
+                    : null;
+                  const resetLabel =
+                    formatSubscriptionResetPeriod(plan, t) === t('不重置')
+                      ? null
+                      : `${t('额度重置')}: ${formatSubscriptionResetPeriod(plan, t)}`;
+                  const planBenefits = [
+                    {
+                      label: `${t('有效期')}: ${formatSubscriptionDuration(plan, t)}`,
+                    },
+                    resetLabel ? { label: resetLabel } : null,
+                    totalAmount > 0
+                      ? {
+                          label: totalLabel,
+                          tooltip: `${t('原生额度')}：${totalAmount}`,
+                        }
+                      : { label: totalLabel },
+                    limitLabel ? { label: limitLabel } : null,
+                    upgradeLabel ? { label: upgradeLabel } : null,
+                  ].filter(Boolean);
 
-                return (
-                  <Card
-                    key={plan?.id}
-                    className={`!rounded-xl transition-all hover:shadow-lg w-full h-full ${
-                      isPopular ? 'ring-2 ring-purple-500' : ''
-                    }`}
-                    bodyStyle={{ padding: 0 }}
-                  >
-                    <div className='p-4 h-full flex flex-col'>
-                      {/* 推荐标签 */}
-                      {isPopular && (
-                        <div className='mb-2'>
-                          <Tag color='purple' shape='circle' size='small'>
-                            <Sparkles size={10} className='mr-1' />
-                            {t('推荐')}
-                          </Tag>
-                        </div>
-                      )}
-                      {/* 套餐名称 */}
-                      <div className='mb-3'>
-                        <Typography.Title
-                          heading={5}
-                          ellipsis={{ rows: 1, showTooltip: true }}
-                          style={{ margin: 0 }}
-                        >
-                          {plan?.title || t('订阅套餐')}
-                        </Typography.Title>
-                        {plan?.subtitle && (
-                          <Text
-                            type='tertiary'
-                            size='small'
-                            ellipsis={{ rows: 1, showTooltip: true }}
-                            style={{ display: 'block' }}
+                  return (
+                    <Card
+                      key={plan?.id}
+                      className='classic-wallet-plan !rounded-xl w-full h-full'
+                      bodyStyle={{ padding: 0 }}
+                    >
+                      <div className='classic-wallet-plan-body h-full flex flex-col'>
+                        {/* 套餐名称 */}
+                        <div className='mb-3'>
+                          <Typography.Title
+                            heading={5}
+                            className='classic-wallet-plan-title'
+                            style={{ margin: 0 }}
                           >
-                            {plan.subtitle}
-                          </Text>
-                        )}
-                      </div>
-
-                      {/* 价格区域 */}
-                      <div className='py-2'>
-                        <div className='flex items-baseline justify-start'>
-                          <span className='text-xl font-bold text-purple-600'>
-                            {symbol}
-                          </span>
-                          <span className='text-3xl font-bold text-purple-600'>
-                            {displayPrice}
-                          </span>
+                            {plan?.title || t('订阅套餐')}
+                          </Typography.Title>
+                          {plan?.subtitle && (
+                            <Text
+                              type='tertiary'
+                              className='classic-wallet-plan-subtitle'
+                              style={{ display: 'block' }}
+                            >
+                              {plan.subtitle}
+                            </Text>
+                          )}
                         </div>
-                      </div>
 
-                      {/* 套餐权益描述 */}
-                      <div className='flex flex-col items-start gap-1 pb-2'>
-                        {planBenefits.map((item) => {
-                          const content = (
-                            <div className='flex items-center gap-2 text-xs text-gray-500'>
-                              <Badge dot type='tertiary' />
-                              <span>{item.label}</span>
-                            </div>
-                          );
-                          if (!item.tooltip) {
-                            return (
-                              <div
-                                key={item.label}
-                                className='w-full flex justify-start'
-                              >
-                                {content}
+                        {/* 价格区域 */}
+                        <div className='py-2'>
+                          <div className='classic-wallet-plan-price flex items-baseline justify-start'>
+                            <span className='text-xl font-semibold'>
+                              {symbol}
+                            </span>
+                            <span className='text-3xl font-semibold'>
+                              {displayPrice}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* 套餐权益描述 */}
+                        <div className='flex flex-col items-start gap-1 pb-2'>
+                          {planBenefits.map((item) => {
+                            const content = (
+                              <div className='classic-subscription-details flex items-center gap-2 text-sm'>
+                                <Badge dot type='tertiary' />
+                                <span>{item.label}</span>
                               </div>
                             );
-                          }
-                          return (
-                            <Tooltip key={item.label} content={item.tooltip}>
-                              <div className='w-full flex justify-start'>
-                                {content}
-                              </div>
-                            </Tooltip>
-                          );
-                        })}
-                      </div>
+                            if (!item.tooltip) {
+                              return (
+                                <div
+                                  key={item.label}
+                                  className='w-full flex justify-start'
+                                >
+                                  {content}
+                                </div>
+                              );
+                            }
+                            return (
+                              <Tooltip key={item.label} content={item.tooltip}>
+                                <div className='w-full flex justify-start'>
+                                  {content}
+                                </div>
+                              </Tooltip>
+                            );
+                          })}
+                        </div>
 
-                      <div className='mt-auto'>
-                        <Divider margin={12} />
+                        <div className='mt-auto'>
+                          <Divider margin={12} />
 
-                        {/* 购买按钮 */}
-                        {(() => {
-                          const count = getPlanPurchaseCount(p?.plan?.id);
-                          const reached = limit > 0 && count >= limit;
-                          const tip = reached
-                            ? t('已达到购买上限') + ` (${count}/${limit})`
-                            : '';
-                          const buttonEl = (
-                            <Button
-                              theme='outline'
-                              type='primary'
-                              block
-                              disabled={reached}
-                              onClick={() => {
-                                if (!reached) openBuy(p);
-                              }}
-                            >
-                              {reached ? t('已达上限') : t('立即订阅')}
-                            </Button>
-                          );
-                          return reached ? (
-                            <Tooltip content={tip} position='top'>
-                              {buttonEl}
-                            </Tooltip>
-                          ) : (
-                            buttonEl
-                          );
-                        })()}
+                          {/* 购买按钮 */}
+                          {(() => {
+                            const count = getPlanPurchaseCount(p?.plan?.id);
+                            const reached = limit > 0 && count >= limit;
+                            const tip = reached
+                              ? t('已达到购买上限') + ` (${count}/${limit})`
+                              : '';
+                            const buttonEl = (
+                              <Button
+                                theme='outline'
+                                type='primary'
+                                block
+                                disabled={reached}
+                                onClick={() => {
+                                  if (!reached) openBuy(p);
+                                }}
+                              >
+                                {reached ? t('已达上限') : t('立即订阅')}
+                              </Button>
+                            );
+                            return reached ? (
+                              <Tooltip content={tip} position='top'>
+                                {buttonEl}
+                              </Tooltip>
+                            ) : (
+                              buttonEl
+                            );
+                          })()}
+                        </div>
                       </div>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
           ) : !mySubscriptionsOnly ? (
             <div className='text-center text-gray-400 text-sm py-4'>
               {t('暂无可购买套餐')}
             </div>
           ) : null}
-        </Space>
+        </div>
       )}
     </>
   );

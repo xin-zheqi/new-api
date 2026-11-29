@@ -52,6 +52,9 @@ const CardPro = ({
   actionsArea,
   searchArea,
   paginationArea, // 新增分页区域
+  // User workflows can keep their compact primary controls visible on mobile;
+  // existing admin pages retain the original collapsible toolbar by default.
+  collapseMobileActions = true,
   // 卡片属性
   shadows = '',
   bordered = true,
@@ -76,7 +79,7 @@ const CardPro = ({
     if (!hasContent) return null;
 
     return (
-      <div className='flex flex-col w-full'>
+      <div className='classic-table-header flex flex-col w-full'>
         {/* 统计信息区域 - 用于type2 */}
         {type === 'type2' && statsArea && <>{statsArea}</>}
 
@@ -95,7 +98,7 @@ const CardPro = ({
         {type === 'type3' && tabsArea && <>{tabsArea}</>}
 
         {/* 移动端操作切换按钮 */}
-        {isMobile && hasMobileHideableContent && (
+        {isMobile && collapseMobileActions && hasMobileHideableContent && (
           <>
             <div className='w-full mb-2'>
               <Button
@@ -114,7 +117,7 @@ const CardPro = ({
 
         {/* 操作按钮和搜索表单的容器 */}
         <div
-          className={`flex flex-col gap-2 ${isMobile && !showMobileActions ? 'hidden' : ''}`}
+          className={`flex flex-col gap-2 ${isMobile && collapseMobileActions && !showMobileActions ? 'hidden' : ''}`}
         >
           {/* 操作按钮区域 - 用于type1和type3 */}
           {(type === 'type1' || type === 'type3') &&
@@ -148,7 +151,7 @@ const CardPro = ({
 
     return (
       <div
-        className={`flex w-full pt-4 border-t ${isMobile ? 'justify-center' : 'justify-between items-center'}`}
+        className={`classic-table-pagination flex w-full pt-4 border-t ${isMobile ? 'justify-center' : 'justify-between items-center'}`}
         style={{ borderColor: 'var(--semi-color-border)' }}
       >
         {paginationArea}
@@ -160,7 +163,7 @@ const CardPro = ({
 
   return (
     <Card
-      className={`table-scroll-card !rounded-2xl ${className}`}
+      className={`table-scroll-card classic-table-panel ${className}`}
       title={headerContent}
       footer={footerContent}
       shadows={shadows}
@@ -191,6 +194,7 @@ CardPro.propTypes = {
   ]),
   searchArea: PropTypes.node,
   paginationArea: PropTypes.node,
+  collapseMobileActions: PropTypes.bool,
   // 表格内容
   children: PropTypes.node,
   // 国际化函数

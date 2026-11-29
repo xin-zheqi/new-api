@@ -18,8 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React from 'react';
-import { Tag, Space, Skeleton } from '@douyinfe/semi-ui';
-import { renderQuota } from '../../../helpers';
+import { Skeleton } from '@douyinfe/semi-ui';
+import { renderNumber, renderQuota } from '../../../helpers';
 import CompactModeToggle from '../../common/ui/CompactModeToggle';
 import { useMinimumLoadingTime } from '../../../hooks/common/useMinimumLoadingTime';
 
@@ -32,62 +32,70 @@ const LogsActions = ({
   t,
 }) => {
   const showSkeleton = useMinimumLoadingTime(loadingStat);
-  const needSkeleton = !showStat || showSkeleton;
+  const needSkeleton = showSkeleton || (!showStat && stat !== null);
 
   const placeholder = (
-    <Space>
-      <Skeleton.Title style={{ width: 108, height: 21, borderRadius: 6 }} />
-      <Skeleton.Title style={{ width: 65, height: 21, borderRadius: 6 }} />
-      <Skeleton.Title style={{ width: 64, height: 21, borderRadius: 6 }} />
-    </Space>
+    <div className='classic-log-stat-strip'>
+      {[108, 65, 70, 45, 46].map((width) => (
+        <Skeleton.Title
+          key={width}
+          style={{ width, height: 24, borderRadius: 4 }}
+        />
+      ))}
+    </div>
   );
 
   return (
-    <div className='flex flex-col md:flex-row justify-between items-start md:items-center gap-2 w-full'>
-      <Skeleton loading={needSkeleton} active placeholder={placeholder}>
-        <Space>
-          <Tag
-            color='blue'
-            style={{
-              fontWeight: 500,
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-              padding: 13,
-            }}
-            className='!rounded-lg'
-          >
-            {t('消耗额度')}: {renderQuota(stat.quota)}
-          </Tag>
-          <Tag
-            color='pink'
-            style={{
-              fontWeight: 500,
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-              padding: 13,
-            }}
-            className='!rounded-lg'
-          >
-            RPM: {stat.rpm}
-          </Tag>
-          <Tag
-            color='white'
-            style={{
-              border: 'none',
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-              fontWeight: 500,
-              padding: 13,
-            }}
-            className='!rounded-lg'
-          >
-            TPM: {stat.tpm}
-          </Tag>
-        </Space>
+    <div className='flex flex-col md:flex-row justify-between items-start md:items-center gap-3 w-full'>
+      <Skeleton
+        className='classic-log-stat-loading'
+        loading={needSkeleton}
+        active
+        placeholder={placeholder}
+      >
+        <dl className='classic-log-stat-strip'>
+          <div className='classic-log-stat'>
+            <dt>{t('消耗额度')}</dt>
+            <dd>{stat ? renderQuota(stat.quota ?? 0) : '—'}</dd>
+          </div>
+          <div className='classic-log-stat'>
+            <dt>{t('请求次数')}</dt>
+            <dd title={stat ? String(stat.count ?? 0) : undefined}>
+              {stat ? renderNumber(stat.count ?? 0) : '—'}
+            </dd>
+          </div>
+          <div className='classic-log-stat'>
+            <dt>Token</dt>
+            <dd
+              title={
+                stat?.token_pending ? t('计算中') : stat?.token?.toString()
+              }
+            >
+              {stat && !stat.token_pending
+                ? renderNumber(stat.token ?? 0)
+                : '—'}
+            </dd>
+          </div>
+          <div className='classic-log-stat'>
+            <dt>RPM</dt>
+            <dd>{stat ? renderNumber(stat.rpm ?? 0) : '—'}</dd>
+          </div>
+          <div className='classic-log-stat'>
+            <dt>TPM</dt>
+            <dd title={stat?.tpm_pending ? t('计算中') : undefined}>
+              {stat && !stat.tpm_pending ? renderNumber(stat.tpm ?? 0) : '—'}
+            </dd>
+          </div>
+        </dl>
       </Skeleton>
 
-      <CompactModeToggle
-        compactMode={compactMode}
-        setCompactMode={setCompactMode}
-        t={t}
-      />
+      <div className='classic-log-toolbar'>
+        <CompactModeToggle
+          compactMode={compactMode}
+          setCompactMode={setCompactMode}
+          t={t}
+        />
+      </div>
     </div>
   );
 };

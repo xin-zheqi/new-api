@@ -34,6 +34,7 @@ export default function SettingsCreditLimit(props) {
   const [inputs, setInputs] = useState({
     QuotaForNewUser: '',
     PreConsumedQuota: '',
+    InvitationRewardEnabled: true,
     QuotaForInviter: '',
     QuotaForInvitee: '',
     'quota_setting.enable_free_model_pre_consume': true,
@@ -62,11 +63,9 @@ export default function SettingsCreditLimit(props) {
     setLoading(true);
     Promise.all(requestQueue)
       .then((res) => {
-        if (requestQueue.length === 1) {
-          if (res.includes(undefined)) return;
-        } else if (requestQueue.length > 1) {
-          if (res.includes(undefined))
-            return showError(t('部分保存失败，请重试'));
+        if (res.some((response) => response?.data?.success !== true)) {
+          showError(t('部分保存失败，请重试'));
+          return;
         }
         showSuccess(t('保存成功'));
         props.refresh();
@@ -80,7 +79,7 @@ export default function SettingsCreditLimit(props) {
   }
 
   useEffect(() => {
-    const currentInputs = {};
+    const currentInputs = { InvitationRewardEnabled: true };
     for (let key in props.options) {
       if (Object.keys(inputs).includes(key)) {
         currentInputs[key] = props.options[key];
@@ -164,6 +163,18 @@ export default function SettingsCreditLimit(props) {
               </Col>
             </Row>
             <Row>
+              <Col xs={24} sm={12} md={8} lg={8} xl={6}>
+                <Form.Switch
+                  label={t('Invitation rewards')}
+                  field='InvitationRewardEnabled'
+                  extraText={t(
+                    'Disabling hides invitation rewards and pauses new rewards and transfers. Existing rewards are retained.',
+                  )}
+                  onChange={(value) =>
+                    setInputs({ ...inputs, InvitationRewardEnabled: value })
+                  }
+                />
+              </Col>
               <Col xs={24} sm={12} md={8} lg={8} xl={6}>
                 <Form.InputNumber
                   label={t('新用户使用邀请码奖励额度')}

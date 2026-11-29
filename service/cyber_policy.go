@@ -9,6 +9,9 @@ import (
 )
 
 type openAICyberPolicyEnvelope struct {
+	Type     string             `json:"type"`
+	Code     any                `json:"code"`
+	Message  string             `json:"message"`
 	Error    *types.OpenAIError `json:"error"`
 	Response *struct {
 		Error *types.OpenAIError `json:"error"`
@@ -29,6 +32,12 @@ func DetectOpenAICyberPolicy(payload []byte) (bool, string) {
 	errorValue := envelope.Error
 	if errorValue == nil && envelope.Response != nil {
 		errorValue = envelope.Response.Error
+	}
+	// Realtime and Responses WebSocket errors can carry code/message directly
+	// on their error event. Require that envelope type so ordinary output fields
+	// named code cannot create a false diagnostic record.
+	if errorValue == nil && envelope.Type == "error" {
+		errorValue = &types.OpenAIError{Code: envelope.Code, Message: envelope.Message}
 	}
 	if errorValue == nil {
 		return false, ""

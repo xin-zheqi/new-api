@@ -17,9 +17,10 @@ import (
 
 func setupTicketTest(t *testing.T) {
 	t.Helper()
-	require.NoError(t, DB.AutoMigrate(&Option{}, &Ticket{}, &TicketMessage{}, &TicketAttachment{}))
+	require.NoError(t, DB.AutoMigrate(&Option{}, &Ticket{}, &TicketMessage{}, &TicketAttachment{}, &StoredBlob{}))
 	require.NoError(t, normalizeTicketActiveSlotIndex())
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&TicketAttachment{}).Error)
+	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&StoredBlob{}).Error)
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&TicketMessage{}).Error)
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&Ticket{}).Error)
 }
@@ -115,7 +116,7 @@ func TestTicketAttachmentBudgetIsEnforcedBeforeStateChange(t *testing.T) {
 	for index := range attachments {
 		attachments[index] = TicketAttachment{
 			TicketId: ticket.Id, MessageId: 10_000 + index, UploaderId: user.Id,
-			StorageName: fmt.Sprintf("attachment-%d.png", index), FileName: "screenshot.png",
+			FileName: "screenshot.png",
 			MimeType: "image/png", Size: 1, Width: 1, Height: 1,
 		}
 	}
@@ -138,7 +139,7 @@ func TestTicketAttachmentBudgetIsEnforcedBeforeStateChange(t *testing.T) {
 	for index := range byteAttachments {
 		byteAttachments[index] = TicketAttachment{
 			TicketId: byteTicket.Id, MessageId: 20_000 + index, UploaderId: byteUser.Id,
-			StorageName: fmt.Sprintf("attachment-budget-%d.png", index), FileName: "screenshot.png",
+			FileName: "screenshot.png",
 			MimeType: "image/png", Size: TicketAttachmentMaxBytes, Width: 1, Height: 1,
 		}
 	}
@@ -154,7 +155,7 @@ func TestTicketAttachmentBudgetIsEnforcedBeforeStateChange(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, DB.Create(&TicketAttachment{
 		TicketId: corruptTicket.Id, MessageId: 30_000, UploaderId: corruptUser.Id,
-		StorageName: "attachment-corrupt.png", FileName: "screenshot.png",
+		FileName: "screenshot.png",
 		MimeType: "image/png", Size: -1, Width: 1, Height: 1,
 	}).Error)
 	_, err = ReplyTicketByAdmin(corruptTicket.Id, admin.Id, "Corrupt totals must fail closed.", &TicketAttachment{Size: 1})
@@ -318,7 +319,7 @@ func TestTicketMigrationHasNoForeignKeysAndEnforcesOneActiveSlot(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(
 		&User{}, &UserSession{}, &AuthFlow{}, &ExternalIdentityClaim{},
 		&PasskeyCredential{}, &TwoFA{}, &TwoFABackupCode{}, &Token{},
-		&UserOAuthBinding{}, &Option{}, &Ticket{}, &TicketMessage{}, &TicketAttachment{},
+		&UserOAuthBinding{}, &Option{}, &Ticket{}, &TicketMessage{}, &TicketAttachment{}, &StoredBlob{},
 	))
 	require.NoError(t, normalizeTicketActiveSlotIndex())
 
@@ -341,15 +342,16 @@ func TestTicketMigrationHasNoForeignKeysAndEnforcesOneActiveSlot(t *testing.T) {
 	require.NoError(t, db.Create(&active).Error)
 	message := TicketMessage{TicketId: active.Id, SenderId: user.Id, SenderRole: TicketSenderUser, Content: "message"}
 	require.NoError(t, db.Create(&message).Error)
+	blob, err := CreateStoredBlob(db, StoredBlobKindTicketImage, "image/png", []byte("ticket-image"))
+	require.NoError(t, err)
 	require.NoError(t, db.Create(&TicketAttachment{
 		TicketId: active.Id, MessageId: message.Id, UploaderId: user.Id,
-		StorageName: "opaque-storage.png", FileName: "image.png", MimeType: "image/png", Size: 10, Width: 1, Height: 1,
+		BlobID: blob.ID, FileName: "image.png", MimeType: "image/png", Size: 10, Width: 1, Height: 1,
 	}).Error)
 	err = db.Create(&Ticket{UserId: user.Id, Title: "duplicate active", Status: TicketStatusWaitingAdmin, ActiveSlot: &activeSlot, MessageCount: 1, LastMessageAt: 4}).Error
 	require.Error(t, err)
-	storageNames, err := HardDeleteUserByIdWithTicketAttachments(user.Id)
+	err = HardDeleteUserById(user.Id)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"opaque-storage.png"}, storageNames)
 	for _, table := range []interface{}{&Ticket{}, &TicketMessage{}, &TicketAttachment{}} {
 		var count int64
 		require.NoError(t, db.Model(table).Count(&count).Error)
@@ -368,21 +370,22 @@ func TestTicketMigrationHasNoForeignKeysAndEnforcesOneActiveSlot(t *testing.T) {
 	assert.Zero(t, messageCount)
 }
 
-func TestSoftDeleteUserRemovesTicketsAndReturnsAttachmentNames(t *testing.T) {
+func TestSoftDeleteUserRemovesTicketsAndStoredBlobs(t *testing.T) {
 	setupTicketTest(t)
 	user := createTicketTestUser(t, "ticket-soft-delete-")
 	ticket, err := CreateTicket(user.Id, "Delete my account", "Remove this ticket too.", nil)
 	require.NoError(t, err)
 	message := ticket.Messages[0]
+	blob, err := CreateStoredBlob(DB, StoredBlobKindTicketImage, "image/png", []byte("ticket-image"))
+	require.NoError(t, err)
 	require.NoError(t, DB.Create(&TicketAttachment{
 		TicketId: ticket.Id, MessageId: message.Id, UploaderId: user.Id,
-		StorageName: "soft-delete-attachment.png", FileName: "attachment.png",
+		BlobID: blob.ID, FileName: "attachment.png",
 		MimeType: "image/png", Size: 10, Width: 1, Height: 1,
 	}).Error)
 
-	storageNames, err := DeleteUserByIdWithTicketAttachments(user.Id)
+	err = DeleteUserById(user.Id)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"soft-delete-attachment.png"}, storageNames)
 
 	var deletedUser User
 	require.NoError(t, DB.Unscoped().First(&deletedUser, user.Id).Error)
@@ -392,6 +395,9 @@ func TestSoftDeleteUserRemovesTicketsAndReturnsAttachmentNames(t *testing.T) {
 		require.NoError(t, DB.Model(table).Count(&count).Error)
 		assert.Zero(t, count)
 	}
+	var blobCount int64
+	require.NoError(t, DB.Model(&StoredBlob{}).Where("id = ?", blob.ID).Count(&blobCount).Error)
+	assert.Zero(t, blobCount)
 }
 
 func TestConcurrentTicketCreationKeepsSingleActiveTicket(t *testing.T) {

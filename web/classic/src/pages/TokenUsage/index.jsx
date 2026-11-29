@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -26,7 +26,7 @@ import {
   Empty,
   Input,
   Row,
-  Space,
+  Select,
   Table,
   Tag,
   Typography,
@@ -38,6 +38,7 @@ import CardTable from '../../components/common/ui/CardTable';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { createCardProPagination } from '../../helpers/utils';
 import { IconSearch } from '@douyinfe/semi-icons';
+import '../../styles/enterprise-resources.css';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
@@ -85,7 +86,8 @@ function formatTokens(value) {
   if (n === 0) return '-';
   if (n < 1000) return String(n);
   if (n < 1000000) return `${(n / 1000).toFixed(1)}K`;
-  return `${(n / 1000000).toFixed(2)}M`;
+  if (n < 1000000000) return `${(n / 1000000).toFixed(2)}M`;
+  return `${(n / 1000000000).toFixed(2)}B`;
 }
 
 function statusTag(status, t) {
@@ -215,16 +217,16 @@ function ExpandedRow({ record }) {
 
 export default function TokenUsage() {
   const { t, i18n } = useTranslation();
+  const dateShortcutsLabelId = useId();
   const [exporting, setExporting] = useState(false);
   const exportWorkbook = async () => {
+    if (!appliedFilters || loading || exporting) return;
     setExporting(true);
     try {
       const response = await API.get('/api/token/usage/export', {
         responseType: 'blob',
         params: {
-          keyword: keyword.trim(),
-          start_timestamp: unix(range?.[0]),
-          end_timestamp: unix(range?.[1]),
+          ...appliedFilters,
           lang: i18n.language,
         },
       });
@@ -260,22 +262,38 @@ export default function TokenUsage() {
   const [pageSize, setPageSize] = useState(20);
   const [total, setTotal] = useState(0);
   const [keyword, setKeyword] = useState('');
-  const [range, setRange] = useState(getPresetRange('7d'));
+  const [range, setRange] = useState(() => getPresetRange('7d'));
+  const [rangePreset, setRangePreset] = useState('7d');
+  const [appliedFilters, setAppliedFilters] = useState(null);
+  const initialFilters = useRef({
+    keyword: '',
+    start_timestamp: unix(range?.[0]),
+    end_timestamp: unix(range?.[1]),
+  });
+  const requestSequence = useRef(0);
 
-  const loadData = async (nextPage = page, nextSize = pageSize) => {
-    setPage(nextPage);
-    setPageSize(nextSize);
+  // Preserve this query contract when syncing the enterprise UI to main:
+  // only successful queries commit filters/page; exports never use draft edits.
+  const loadData = async (
+    nextPage = page,
+    nextSize = pageSize,
+    filters = appliedFilters || initialFilters.current,
+  ) => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     try {
       const params = new URLSearchParams();
       params.set('p', String(nextPage));
       params.set('page_size', String(nextSize));
-      if (keyword.trim()) params.set('keyword', keyword.trim());
-      const start = unix(range?.[0]);
-      const end = unix(range?.[1]);
-      if (start) params.set('start_timestamp', String(start));
-      if (end) params.set('end_timestamp', String(end));
+      if (filters.keyword) params.set('keyword', filters.keyword);
+      if (filters.start_timestamp !== undefined) {
+        params.set('start_timestamp', String(filters.start_timestamp));
+      }
+      if (filters.end_timestamp !== undefined) {
+        params.set('end_timestamp', String(filters.end_timestamp));
+      }
       const res = await API.get(`/api/token/usage/models?${params}`);
+      if (sequence !== requestSequence.current) return;
       const { success, message, data } = res.data || {};
       if (!success) {
         showError(message || t('加载令牌用量失败'));
@@ -284,16 +302,32 @@ export default function TokenUsage() {
       setItems(data?.page?.items || []);
       setTotal(data?.page?.total || 0);
       setSummary(data?.summary || {});
+      setPage(nextPage);
+      setPageSize(nextSize);
+      setAppliedFilters(filters);
     } catch (error) {
-      showError(error.message || t('加载令牌用量失败'));
+      if (sequence === requestSequence.current) {
+        showError(error.message || t('加载令牌用量失败'));
+      }
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   };
 
+  const applyFilters = () =>
+    loadData(1, pageSize, {
+      keyword: keyword.trim(),
+      start_timestamp: unix(range?.[0]),
+      end_timestamp: unix(range?.[1]),
+    });
+
   useEffect(() => {
-    loadData(1, pageSize);
-  }, [range]);
+    loadData(1, 20, initialFilters.current);
+    return () => {
+      // Ignore responses after unmount, including React StrictMode's first run.
+      requestSequence.current += 1;
+    };
+  }, []);
 
   const columns = useMemo(
     () => [
@@ -344,120 +378,104 @@ export default function TokenUsage() {
   );
 
   const statsArea = (
-    <>
-      <div className='flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-3'>
-        <div>
-          <Typography.Title heading={5} className='!mb-0'>
-            {t('令牌用量')}
-          </Typography.Title>
-          <Typography.Text type='tertiary'>
-            {t('按令牌查看不同模型的用量分布')}
-          </Typography.Text>
-        </div>
+    <dl className='classic-usage-summary' aria-label={t('令牌用量')}>
+      <div className='classic-usage-metric'>
+        <dt>{t('总用量')}</dt>
+        <dd>{renderQuota(summary.quota || 0, 4)}</dd>
+      </div>
+      <div className='classic-usage-metric'>
+        <dt>{t('请求次数')}</dt>
+        <dd>{renderNumber(summary.requests || 0)}</dd>
+      </div>
+      <div className='classic-usage-metric'>
+        <dt>{t('总 Tokens')}</dt>
+        <dd>{formatTokens(summary.total_tokens || 0)}</dd>
+      </div>
+      <div className='classic-usage-metric'>
+        <dt>{t('活跃令牌')}</dt>
+        <dd>
+          {summary.active_key_count || 0}/{summary.total_key_count || 0}
+        </dd>
+      </div>
+    </dl>
+  );
+
+  const searchArea = (
+    <div className='classic-usage-filters'>
+      <Input
+        className='classic-usage-keyword'
+        prefix={<IconSearch />}
+        placeholder={t('按令牌名称筛选')}
+        value={keyword}
+        onChange={setKeyword}
+        onEnterPress={applyFilters}
+      />
+      <div className='classic-usage-preset'>
+        <span id={dateShortcutsLabelId} className='sr-only'>
+          {t('Date shortcuts')}
+        </span>
+        <Select
+          aria-labelledby={dateShortcutsLabelId}
+          value={rangePreset}
+          placeholder={t('自定义')}
+          onChange={(preset) => {
+            setRangePreset(preset);
+            setRange(getPresetRange(preset));
+          }}
+          optionList={[
+            { value: 'today', label: t('今天') },
+            { value: 'yesterday', label: t('昨天') },
+            { value: '7d', label: t('7天') },
+            { value: '30d', label: t('30天') },
+            { value: 'month', label: t('本月') },
+            { value: 'all', label: t('全部时间') },
+          ]}
+        />
+      </div>
+      <DatePicker
+        className='classic-usage-date-range'
+        type='dateTimeRange'
+        value={range}
+        onChange={(value) => {
+          setRange(value || [null, null]);
+          setRangePreset(undefined);
+        }}
+        showClear
+      />
+      <div className='classic-usage-filter-actions'>
+        <Button theme='solid' onClick={applyFilters}>
+          {t('查询')}
+        </Button>
         <Button
-          theme='solid'
+          loading={exporting}
+          disabled={loading || !appliedFilters}
+          onClick={exportWorkbook}
+        >
+          {t('Export spreadsheet')}
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <section
+      className='classic-token-usage-page mt-[60px] px-2'
+      aria-labelledby='token-usage-title'
+    >
+      <header className='classic-resource-page-header'>
+        <h1 id='token-usage-title'>{t('令牌用量')}</h1>
+        <Button
+          theme='outline'
           loading={loading}
           onClick={() => loadData(1, pageSize)}
         >
           {t('刷新')}
         </Button>
-      </div>
-      <Row gutter={[12, 12]}>
-        <Col xs={24} md={6}>
-          <div className='rounded-xl border p-4 h-full'>
-            <Typography.Text type='secondary'>{t('总用量')}</Typography.Text>
-            <div className='text-xl font-semibold mt-1'>
-              {renderQuota(summary.quota || 0, 4)}
-            </div>
-          </div>
-        </Col>
-        <Col xs={24} md={6}>
-          <div className='rounded-xl border p-4 h-full'>
-            <Typography.Text type='secondary'>{t('请求次数')}</Typography.Text>
-            <div className='text-xl font-semibold mt-1'>
-              {renderNumber(summary.requests || 0)}
-            </div>
-          </div>
-        </Col>
-        <Col xs={24} md={6}>
-          <div className='rounded-xl border p-4 h-full'>
-            <Typography.Text type='secondary'>{t('总 Tokens')}</Typography.Text>
-            <div className='text-xl font-semibold mt-1'>
-              {formatTokens(summary.total_tokens || 0)}
-            </div>
-          </div>
-        </Col>
-        <Col xs={24} md={6}>
-          <div className='rounded-xl border p-4 h-full'>
-            <Typography.Text type='secondary'>{t('活跃令牌')}</Typography.Text>
-            <div className='text-xl font-semibold mt-1'>
-              {summary.active_key_count || 0}/{summary.total_key_count || 0}
-            </div>
-          </div>
-        </Col>
-      </Row>
-    </>
-  );
-
-  const searchArea = (
-    <Space wrap style={{ width: '100%' }}>
-      <Input
-        prefix={<IconSearch />}
-        placeholder={t('按令牌名称筛选')}
-        value={keyword}
-        onChange={setKeyword}
-        style={{ width: 220 }}
-        onEnterPress={() => {
-          setPage(1);
-          loadData(1, pageSize);
-        }}
-      />
-      <DatePicker
-        type='dateTimeRange'
-        value={range}
-        onChange={(value) => setRange(value || [null, null])}
-        style={{ width: 360, maxWidth: '100%' }}
-        showClear
-      />
-      <Button onClick={() => setRange(getPresetRange('today'))}>
-        {t('今天')}
-      </Button>
-      <Button onClick={() => setRange(getPresetRange('yesterday'))}>
-        {t('昨天')}
-      </Button>
-      <Button onClick={() => setRange(getPresetRange('7d'))}>{t('7天')}</Button>
-      <Button onClick={() => setRange(getPresetRange('30d'))}>
-        {t('30天')}
-      </Button>
-      <Button onClick={() => setRange(getPresetRange('month'))}>
-        {t('本月')}
-      </Button>
-      <Button onClick={() => setRange(getPresetRange('all'))}>
-        {t('全部时间')}
-      </Button>
-      <Button
-        theme='solid'
-        onClick={() => {
-          setPage(1);
-          loadData(1, pageSize);
-        }}
-      >
-        {t('查询')}
-      </Button>
-      <Button
-        style={{ marginLeft: 'auto' }}
-        loading={exporting}
-        onClick={exportWorkbook}
-      >
-        {t('Export spreadsheet')}
-      </Button>
-    </Space>
-  );
-
-  return (
-    <div className='mt-[60px] px-2'>
+      </header>
       <CardPro
+        className='classic-token-usage-panel'
         type='type2'
+        collapseMobileActions={false}
         statsArea={statsArea}
         searchArea={searchArea}
         paginationArea={createCardProPagination({
@@ -465,12 +483,9 @@ export default function TokenUsage() {
           pageSize,
           total,
           onPageChange: (nextPage) => {
-            setPage(nextPage);
             loadData(nextPage, pageSize);
           },
           onPageSizeChange: (nextSize) => {
-            setPage(1);
-            setPageSize(nextSize);
             loadData(1, nextSize);
           },
           isMobile,
@@ -494,20 +509,17 @@ export default function TokenUsage() {
             pageSizeOpts: PAGE_SIZE_OPTIONS,
             showSizeChanger: true,
             onPageChange: (nextPage) => {
-              setPage(nextPage);
               loadData(nextPage, pageSize);
             },
             onPageSizeChange: (nextSize) => {
-              setPage(1);
-              setPageSize(nextSize);
               loadData(1, nextSize);
             },
           }}
           hidePagination={true}
-          className='rounded-xl overflow-hidden'
+          className='overflow-hidden'
           size='small'
         />
       </CardPro>
-    </div>
+    </section>
   );
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"net/http"
-	"path/filepath"
 	"testing"
 )
 
@@ -28,16 +27,13 @@ func TestContentAuditResponsesWebSocketPerTurnBeforeBilling(t *testing.T) {
 		}
 	})
 	old := common.GetContentAuditSettings()
-	oldContentAuditDir := common.ContentAuditDir
-	common.ContentAuditDir = filepath.Join(t.TempDir(), "content-audit")
 	t.Setenv("CRYPTO_SECRET", "audit-test-persistent")
 	require.NoError(t, common.ApplyContentAuditSettings(`{"enabled":true,"retention_days":7}`))
 	t.Cleanup(func() {
-		common.ContentAuditDir = oldContentAuditDir
 		encoded, _ := common.Marshal(old)
 		_ = common.ApplyContentAuditSettings(string(encoded))
 	})
-	require.NoError(t, model.DB.AutoMigrate(&model.ContentAuditPolicy{}, &model.ContentAuditRecord{}, &model.ContentAuditSequence{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.ContentAuditPolicy{}, &model.ContentAuditRecord{}, &model.ContentAuditSequence{}, &model.StoredBlob{}))
 	policy := contentaudit.Policy{Enabled: true, Rules: []contentaudit.Rule{{ID: "privacy", Name: "Privacy", Enabled: true, Pattern: "secret", Mode: "all", Action: "replace", Replacement: "safe"}}}
 	require.NoError(t, model.SaveContentAuditPolicy(context.Background(), fixture.user.Id, policy))
 	// Wrapped response.create is what previously allowed middleware to cache

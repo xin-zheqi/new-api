@@ -1,0 +1,273 @@
+/* Keep the enterprise inbox local to the ticket feature. The shared thread is
+   also used by the admin sheet; reply, attachment and close handlers stay shared. */
+.classic-ticket-page {
+  margin-top: 60px;
+  width: 100%;
+  padding: 12px 8px 32px;
+  color: var(--semi-color-text-0);
+}
+.classic-ticket-page-content {
+  max-width: 1440px;
+  margin-inline: auto;
+}
+.classic-ticket-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+.classic-ticket-page-header .semi-typography {
+  font-size: 26px;
+  font-weight: 600;
+}
+.classic-ticket-inbox {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 8px;
+  background: var(--semi-color-bg-1);
+}
+.classic-ticket-list-pane {
+  min-width: 0;
+  border-right: 1px solid var(--semi-color-border);
+  background: var(--semi-color-bg-0);
+}
+.classic-ticket-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 70px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+.classic-ticket-list-heading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.classic-ticket-list-heading > div > span:last-child {
+  font-size: 14px;
+  color: var(--semi-color-text-2);
+}
+.classic-ticket-list {
+  min-height: 240px;
+}
+.classic-ticket-list-item {
+  display: block;
+  width: 100%;
+  padding: 18px 20px;
+  border: 0;
+  border-bottom: 1px solid var(--semi-color-border);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition: background-color 150ms ease;
+  cursor: pointer;
+}
+.classic-ticket-list-item:hover {
+  background: var(--semi-color-fill-0);
+}
+.classic-ticket-list-item[aria-pressed='true'] {
+  background: var(--semi-color-primary-light-default);
+}
+.classic-ticket-list-item:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: -2px;
+}
+.classic-ticket-list-item:disabled {
+  cursor: wait;
+}
+.classic-ticket-list-kicker,
+.classic-ticket-list-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+}
+.classic-ticket-list-title {
+  display: -webkit-box;
+  margin: 10px 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.classic-ticket-list-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 16px 10px;
+  border-top: 1px solid var(--semi-color-border);
+}
+.classic-ticket-thread-pane {
+  min-width: 0;
+  padding: 24px;
+  outline: none;
+}
+.classic-ticket-thread {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.classic-ticket-thread-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.classic-ticket-thread-heading h4 {
+  font-size: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.classic-ticket-thread-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 12px;
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.classic-ticket-status-note {
+  padding: 14px 0 18px;
+  color: var(--semi-color-text-1);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.classic-ticket-messages {
+  min-height: 260px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 24px 0;
+  border-top: 1px solid var(--semi-color-border);
+  border-bottom: 1px solid var(--semi-color-border);
+  overscroll-behavior: contain;
+}
+.classic-ticket-messages-admin {
+  max-height: max(260px, calc(100vh - 440px));
+}
+.classic-ticket-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.classic-ticket-message + .classic-ticket-message {
+  margin-top: 24px;
+}
+.classic-ticket-message-avatar {
+  flex-shrink: 0;
+}
+.classic-ticket-message-main {
+  min-width: 0;
+  flex: 1;
+}
+.classic-ticket-message-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 2px 0 8px;
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.classic-ticket-message-meta strong {
+  color: var(--semi-color-text-0);
+  font-size: 14px;
+  font-weight: 500;
+}
+.classic-ticket-message-body {
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: var(--semi-color-bg-0);
+  color: var(--semi-color-text-0);
+}
+.classic-ticket-message[data-own='true'] .classic-ticket-message-body {
+  background: var(--semi-color-fill-0);
+}
+.classic-ticket-message-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.classic-ticket-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 20px;
+}
+.classic-ticket-composer-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.classic-ticket-composer-actions > .semi-button {
+  flex-shrink: 0;
+}
+.classic-ticket-back {
+  margin-bottom: 20px;
+}
+@media (max-width: 1023px) {
+  .classic-ticket-inbox {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
+  .classic-ticket-thread-pane {
+    padding: 20px;
+  }
+  .classic-ticket-composer-actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 767px) {
+  .classic-ticket-page {
+    padding-inline: 0;
+  }
+  .classic-ticket-page-header {
+    margin-bottom: 16px;
+  }
+  .classic-ticket-page-header .semi-typography {
+    font-size: 22px;
+  }
+  .classic-ticket-inbox {
+    display: block;
+  }
+  .classic-ticket-list-pane {
+    border-right: 0;
+  }
+  .classic-ticket-thread-pane {
+    padding: 18px;
+  }
+  .classic-ticket-thread-heading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .classic-ticket-thread-heading h4 {
+    font-size: 18px;
+  }
+  .classic-ticket-messages {
+    max-height: 55vh;
+    padding-block: 20px;
+  }
+  .classic-ticket-message {
+    gap: 8px;
+  }
+  .classic-ticket-message-body {
+    padding: 12px;
+  }
+  .classic-ticket-message-meta {
+    gap: 4px;
+  }
+  .classic-ticket-message-meta > span {
+    flex-basis: 100%;
+  }
+}

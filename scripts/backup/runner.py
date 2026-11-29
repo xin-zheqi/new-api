@@ -31,8 +31,13 @@ class BackupError(Exception):
 
 STOPPING = False
 MB = 1024 * 1024
-APP_ROLE = "new-api:application:v2"
-LOG_ROLE = "new-api:logs:v1"
+# Snapshot roles are stable names.  They describe what a snapshot contains;
+# format revisions are intentionally not encoded in tags.
+APP_ROLE = "new-api:application"
+LOG_ROLE = "new-api:logs"
+LOG_NODE_PREFIX = "new-api:logs-node:"
+NODE_PREFIX = "new-api:node:"
+BACKUP_MODES = frozenset(("database-and-logs", "database-only", "logs-only"))
 
 
 def stop(_signum, _frame):
@@ -68,9 +73,18 @@ def secret(env, name, default_file=""):
     return value
 
 
+def log_node_tag(node_id):
+    return LOG_NODE_PREFIX + node_id
+
+
+def source_node_tag(node_id):
+    return NODE_PREFIX + node_id
+
+
 class Config:
     def __init__(self, env=None):
         self.env = dict(os.environ if env is None else env)
+        self.runtime = None
         self.state = Path(self.env.get("BACKUP_STATE_DIR", "/state")).resolve()
         self.cache = Path(self.env.get("BACKUP_CACHE_DIR", "/cache")).resolve()
         self.source = Path(self.env.get("BACKUP_SOURCE_DIR", "/source")).resolve()
@@ -93,12 +107,31 @@ class Config:
         self.min_free = integer(self.env, "BACKUP_MIN_FREE_MB", 1024) * MB
         self.max_dump = integer(self.env, "BACKUP_MAX_DUMP_MB", 4096) * MB
         self.max_cache = integer(self.env, "BACKUP_MAX_CACHE_MB", 512) * MB
+        # PostgreSQL custom-format dumps are compressed before Restic chunks and
+        # encrypts them.  Level 9 minimizes dump storage; operators can lower it
+        # when backup CPU time matters more than space.
+        self.db_compression = integer(self.env, "BACKUP_DB_COMPRESSION", 9, minimum=0, maximum=9)
+        # Rclone uploads independent Restic pack files concurrently.  Keep this
+        # bounded because each in-flight upload consumes memory in addition to
+        # the cache and the container's process overhead.
+        self.upload_concurrency = integer(self.env, "BACKUP_UPLOAD_CONCURRENCY", 2, minimum=1, maximum=16)
         self.host = self.env.get("BACKUP_HOST", "newapi")
         self.tag = self.env.get("BACKUP_TAG", "new-api")
+        self.mode = self.env.get("BACKUP_MODE", "database-and-logs").strip().lower()
+        if self.mode not in BACKUP_MODES:
+            raise BackupError("BACKUP_MODE must be database-and-logs, database-only or logs-only")
+        self.node_id = self.env.get("BACKUP_NODE_ID", self.env.get("NODE_NAME", self.host)).strip()
+        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", self.node_id)
+                or self.node_id in (APP_ROLE, LOG_ROLE)):
+            raise BackupError("BACKUP_NODE_ID must be a stable identifier using letters, numbers, dot, underscore or hyphen")
+        include_data = self.env.get("BACKUP_INCLUDE_DATA", "false").strip().lower()
+        if include_data not in ("true", "false"):
+            raise BackupError("BACKUP_INCLUDE_DATA must be true or false")
+        self.include_data = include_data == "true"
         if not self.host or not self.tag or "," in self.tag:
             raise BackupError("BACKUP_HOST and a single BACKUP_TAG are required")
-        if self.tag in (APP_ROLE, LOG_ROLE):
-            raise BackupError("BACKUP_TAG must not use a reserved snapshot role")
+        if self.tag in (APP_ROLE, LOG_ROLE) or self.tag.startswith((LOG_NODE_PREFIX, NODE_PREFIX)):
+            raise BackupError("BACKUP_TAG must not use a reserved snapshot role or node tag")
         try:
             self.zone = ZoneInfo(self.env.get("TZ", "Asia/Shanghai"))
         except (ValueError, ZoneInfoNotFoundError):
@@ -149,7 +182,7 @@ class Config:
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     def repository_env(self):
-        env = dict(self.env)
+        env = {key: value for key, value in self.env.items() if not key.startswith("PANEL_")}
         repository = env.get("BACKUP_REPOSITORY", "")
         if repository.startswith(("rclone:oss:", "rclone:s3:")):
             remote = repository.split(":", 2)[1]
@@ -194,7 +227,7 @@ class Config:
                 # Buckets are provisioned by the operator. Alibaba may reject
                 # CreateBucket even for an existing accessible bucket.
                 rclone_prefix + "_NO_CHECK_BUCKET": "true",
-                rclone_prefix + "_UPLOAD_CONCURRENCY": "2",
+                rclone_prefix + "_UPLOAD_CONCURRENCY": str(self.upload_concurrency),
                 "RCLONE_CONFIG": "/dev/null",
                 "RCLONE_BWLIMIT": env.get("BACKUP_BW_LIMIT", "8M"),
                 "RCLONE_RETRIES": "1",
@@ -238,11 +271,12 @@ class Config:
         value = [repository, self.env.get(endpoint_name, "").lower(),
                  self.host, self.tag, self.env.get("BACKUP_DB_HOST", "postgres"),
                  self.env.get("BACKUP_DB_PORT", "5432"), self.env.get("BACKUP_DB_USER", "root"),
-                 self.env.get("BACKUP_DATABASES", "new-api"), str(self.source)]
+                 self.env.get("BACKUP_DATABASES", "new-api"), str(self.source),
+                 self.mode, self.node_id, self.include_data]
         return hashlib.sha256(json.dumps(value).encode()).hexdigest()
 
     def database_env(self):
-        env = dict(self.env)
+        env = {key: value for key, value in self.env.items() if not key.startswith("PANEL_")}
         password_file = env.get("BACKUP_DB_PASSWORD_FILE", "")
         env["PGPASSWORD"] = secret(env, "BACKUP_DB_PASSWORD", password_file)
         env["PGHOST"] = env.get("BACKUP_DB_HOST", "postgres")
@@ -289,6 +323,45 @@ def write_status(config, status):
     path.replace(config.state / "status.json")
 
 
+class RuntimeStatus:
+    """Best-effort, non-sensitive progress for readers; never backup authority."""
+
+    def __init__(self, config):
+        self.config = config
+        self.current = {"state": "running", "phase": "repository", "kind": None,
+                        "started_at": None, "next_run_at": None, "updated_at": None,
+                        "identity": config.identity()}
+        self.last_write = float("-inf")
+
+    def update(self, state=None, phase=None, kind=None, started_at=None, next_run_at=None):
+        if state is not None:
+            self.current.update(state=state, phase=phase, kind=kind,
+                                started_at=started_at, next_run_at=next_run_at)
+        self.heartbeat(force=True)
+
+    def heartbeat(self, force=False):
+        now = time.monotonic()
+        if not force and now - self.last_write < 10:
+            return
+        # A waiting scheduler must not mask a manual job using the shared state.
+        # The shared lock spans the atomic write; it never delays that job.
+        with contextlib.ExitStack() as stack:
+            try:
+                if self.current["state"] == "waiting":
+                    lock = stack.enter_context((self.config.state / "job.lock").open("r"))
+                    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                value = self.current | {"updated_at": utcnow()}
+                part = self.config.state / "runtime.json.part"
+                with part.open("w") as output:
+                    json.dump(value, output)
+                part.replace(self.config.state / "runtime.json")
+                self.current = value
+            except OSError:
+                # Full/unwritable state must not fail an otherwise valid backup.
+                pass
+            self.last_write = now
+
+
 def directory_bytes(directory):
     size = 0
     for root, _dirs, files in os.walk(directory, followlinks=False):
@@ -303,11 +376,13 @@ def directory_bytes(directory):
 
 
 class Job:
-    def __init__(self, config, previous_status=None):
+    def __init__(self, config, previous_status=None, runtime=None):
         self.config = config
+        self.runtime = runtime
         self.deadline = time.monotonic() + config.timeout
         self.work = None
         self.logs_snapshot_id = None
+        self.application_snapshot_id = None
         self.previous_status = read_status(config) if previous_status is None else previous_status
 
     def space_guard(self):
@@ -335,6 +410,8 @@ class Job:
                 raise BackupError(f"{stage}: executable unavailable") from None
             try:
                 while process.poll() is None:
+                    if self.runtime:
+                        self.runtime.heartbeat()
                     if STOPPING:
                         raise BackupError("Backup interrupted")
                     if time.monotonic() >= self.deadline:
@@ -413,6 +490,8 @@ class Job:
                     raise
                 delay_end = min(self.deadline, time.monotonic() + self.config.retry_delay * (attempt + 1))
                 while time.monotonic() < delay_end and not STOPPING:
+                    if self.runtime:
+                        self.runtime.heartbeat()
                     time.sleep(min(0.5, max(0, delay_end - time.monotonic())))
 
     def restic(self, stage, args):
@@ -562,12 +641,26 @@ class Job:
             raise BackupError("Backup completed without a unique snapshot receipt")
         print(json.dumps({"state": "verifying", "kind": "logs" if LOG_ROLE in tags else "application",
                           "at": utcnow()}), flush=True)
+        if self.runtime:
+            self.runtime.update("running", "verifying", "logs" if LOG_ROLE in tags else "application",
+                                started_at=self.runtime.current["started_at"])
         receipt = self.snapshot_receipt(summaries[0]["snapshot_id"])
         forbidden = APP_ROLE if LOG_ROLE in tags else LOG_ROLE
         if (not all(tag in receipt["tags"] for tag in tags) or forbidden in receipt["tags"]
                 or not isinstance(receipt.get("paths"), list) or not all(isinstance(path, str) for path in receipt["paths"])
                 or sorted(receipt["paths"]) != sorted(str(path) for path in paths)):
             raise BackupError("Snapshot receipt does not match this backup")
+        try:
+            import catalog
+            if catalog.record(self.config, receipt) is None:
+                raise ValueError("Invalid index receipt")
+        except (OSError, ValueError):
+            # The repository receipt remains authoritative if its local index fails.
+            print("Backup saved; local catalog update failed. Run index-snapshots to rebuild it.", file=sys.stderr, flush=True)
+            try:
+                catalog.mark_partial(self.config)
+            except OSError:
+                pass
         return receipt["id"], summaries[0]
 
     def restore_destination(self, value):
@@ -597,12 +690,40 @@ class Job:
             raise BackupError("Log archive must contain exactly one logs directory")
         return paths[0]
 
-    def restore_files(self, snapshot_id, value, logs_only=False):
+    def snapshot_logs_node(self, receipt):
+        tags = receipt.get("tags")
+        if not isinstance(tags, list):
+            raise BackupError("Log archive is missing its node identity")
+        nodes = [tag.removeprefix(LOG_NODE_PREFIX) for tag in tags
+                 if isinstance(tag, str) and tag.startswith(LOG_NODE_PREFIX)]
+        if (len(nodes) != 1 or
+                not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", nodes[0])):
+            raise BackupError("Log archive is missing a unique node identity")
+        source_nodes = [tag.removeprefix(NODE_PREFIX) for tag in tags
+                        if isinstance(tag, str) and tag.startswith(NODE_PREFIX)]
+        if source_nodes and source_nodes != nodes:
+            raise BackupError("Log archive has conflicting source node identities")
+        return nodes[0]
+
+    def restore_files(self, snapshot_id, value, logs_only=False, node_id=None):
+        if not logs_only and self.config.mode == "logs-only":
+            raise BackupError(
+                "restore-files is disabled for BACKUP_MODE=logs-only; use a recovery or writer node")
+        if logs_only:
+            node_id = self.config.node_id if node_id is None else node_id
+            if not isinstance(node_id, str) or not re.fullmatch(
+                    r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", node_id):
+                raise BackupError("restore-logs requires a valid --node identifier")
         destination = self.restore_destination(value)
         receipt = self.snapshot_receipt(snapshot_id)
         log_path = None
         if logs_only:
             log_path = self.snapshot_logs_path(receipt)
+            snapshot_node = self.snapshot_logs_node(receipt)
+            if snapshot_node != node_id:
+                raise BackupError(
+                    f"Log archive belongs to node {snapshot_node}, but the selected node is {node_id}; "
+                    "cross-node recovery requires an explicit matching --node")
         elif APP_ROLE not in receipt["tags"] or LOG_ROLE in receipt["tags"]:
             raise BackupError("Snapshot is not an application backup; use restore-logs for log archives")
         # Application and log recovery are independent. A log reference in the
@@ -623,17 +744,21 @@ class Job:
                 shutil.rmtree(path)
         self.clear_cache()
         self.space_guard()
-        for name in ("data", "config"):
-            if not (config.source / name).is_dir():
-                raise BackupError(f"Required source directory missing: {name}")
-        if not any(path.is_file() for path in (config.source / "config").rglob("*")):
-            raise BackupError("Source config is empty; mount recovery configuration read-only")
-        databases = [name.strip() for name in config.env.get("BACKUP_DATABASES", "new-api").split(",")]
-        if not all(databases) or len(set(databases)) != len(databases):
-            raise BackupError("BACKUP_DATABASES must contain unique nonempty database names")
-        if any("=" in name or name.startswith(("postgres://", "postgresql://")) or
-               any(ord(char) < 32 or ord(char) == 127 for char in name) for name in databases):
-            raise BackupError("BACKUP_DATABASES must contain database names, not connection strings")
+        needs_database = config.mode in ("database-and-logs", "database-only")
+        needs_logs = config.mode in ("database-and-logs", "logs-only")
+        if needs_database:
+            if not (config.source / "config").is_dir():
+                raise BackupError("Required source directory missing: config")
+            if not any(path.is_file() for path in (config.source / "config").rglob("*")):
+                raise BackupError("Source config is empty; mount recovery configuration read-only")
+            databases = [name.strip() for name in config.env.get("BACKUP_DATABASES", "new-api").split(",")]
+            if not all(databases) or len(set(databases)) != len(databases):
+                raise BackupError("BACKUP_DATABASES must contain unique nonempty database names")
+            if any("=" in name or name.startswith(("postgres://", "postgresql://")) or
+                   any(ord(char) < 32 or ord(char) == 127 for char in name) for name in databases):
+                raise BackupError("BACKUP_DATABASES must contain database names, not connection strings")
+        else:
+            databases = []
         self.ensure_repository()
         logs_path = config.source / "logs"
         captured_at = utcnow()
@@ -644,20 +769,36 @@ class Job:
         except OSError:
             raise BackupError("Cannot access the logs directory") from None
         self.logs_snapshot_id = None
-        if logs_stat is None:
+        if not needs_logs:
+            logs_stat = None
+        elif logs_stat is None:
+            if config.mode == "logs-only":
+                raise BackupError("Logs source directory is required for BACKUP_MODE=logs-only")
             print(json.dumps({"state": "logs_missing", "at": captured_at}), flush=True)
         else:
             if not stat.S_ISDIR(logs_stat.st_mode):
                 raise BackupError("Logs source must be a directory, not a symbolic link or file")
             print(json.dumps({"state": "archiving_logs", "at": captured_at}), flush=True)
+            if self.runtime:
+                self.runtime.update("running", "archiving_logs", "logs",
+                                    started_at=self.runtime.current["started_at"])
             # Keep complete log views as native snapshots. Main retention never
             # selects this role, including when a later database export fails.
             self.logs_snapshot_id, log_summary = self.backup_snapshot(
-                "Encrypted log archive", [logs_path], [config.tag, LOG_ROLE])
+                "Encrypted log archive", [logs_path],
+                [config.tag, LOG_ROLE, log_node_tag(config.node_id), source_node_tag(config.node_id)])
             print(json.dumps({"state": "logs_archived", "snapshot_id": self.logs_snapshot_id,
                               "data_added": log_summary.get("data_added", 0),
                               "total_bytes_processed": log_summary.get("total_bytes_processed", 0),
                               "at": utcnow()}), flush=True)
+        if not needs_database:
+            print(json.dumps({"state": "success", "snapshot_id": None,
+                              "logs_snapshot_id": self.logs_snapshot_id,
+                              "finished_at": utcnow()}), flush=True)
+            return None
+        if self.runtime:
+            self.runtime.update("running", "exporting", "application",
+                                started_at=self.runtime.current["started_at"])
         database_env = config.database_env()
         versions = {}
         for tool in ("pg_dump", "restic", "rclone"):
@@ -666,7 +807,8 @@ class Job:
         if not match:
             raise BackupError("Cannot determine PostgreSQL client version")
         client_major = int(match.group(1))
-        manifest = {"format": 2, "consistency": "online-uncoordinated", "started_at": utcnow(),
+        manifest = {"consistency": "online-uncoordinated", "started_at": utcnow(),
+                    "mode": config.mode, "node_id": config.node_id,
                     "tools": versions, "databases": [], "source": str(config.source),
                     "logs": {"snapshot_id": self.logs_snapshot_id, "path": str(logs_path),
                              "captured_at": captured_at, "missing": logs_stat is None}}
@@ -681,12 +823,16 @@ class Job:
                 dump = part.with_suffix("")
                 started = utcnow()
                 print(json.dumps({"state": "exporting", "database_index": index, "at": started}), flush=True)
-                self.command("PostgreSQL export", ["pg_dump", "--no-password", "--format=custom", "--compress=1", "--lock-wait-timeout=10s", "--file", str(part), "--dbname", database], database_env)
+                self.command("PostgreSQL export", ["pg_dump", "--no-password", "--format=custom",
+                                                    f"--compress={config.db_compression}", "--lock-wait-timeout=10s",
+                                                    "--file", str(part), "--dbname", database], database_env)
                 self.command("PostgreSQL dump TOC check", ["pg_restore", "--list", str(part)])
                 part.replace(dump)
                 checksum = hashlib.sha256()
                 with dump.open("rb") as stream:
                     while chunk := stream.read(MB):
+                        if self.runtime:
+                            self.runtime.heartbeat()
                         if STOPPING or time.monotonic() >= self.deadline:
                             raise BackupError("Backup interrupted or timed out while checking export")
                         checksum.update(chunk)
@@ -699,10 +845,19 @@ class Job:
             manifest["dump_finished_at"] = utcnow()
             (self.work / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
             print(json.dumps({"state": "uploading", "at": utcnow()}), flush=True)
-            snapshot_id, _summary = self.backup_snapshot(
-                "Encrypted repository backup", [self.work, config.source], [config.tag, APP_ROLE],
-                exclude=[logs_path])
-            return snapshot_id
+            if self.runtime:
+                self.runtime.update("running", "uploading", "application",
+                                    started_at=self.runtime.current["started_at"])
+            application_paths = [self.work, config.source / "config"]
+            if config.include_data:
+                data_path = config.source / "data"
+                if not data_path.is_dir():
+                    raise BackupError("BACKUP_INCLUDE_DATA=true requires the source data directory")
+                application_paths.append(data_path)
+            self.application_snapshot_id, _summary = self.backup_snapshot(
+                "Encrypted repository backup", application_paths,
+                [config.tag, APP_ROLE, source_node_tag(config.node_id)])
+            return self.application_snapshot_id
         finally:
             shutil.rmtree(self.work)
             self.work = None
@@ -713,31 +868,46 @@ def perform_backup(config):
     with job_lock(config):
         previous = read_status(config)
         started = utcnow()
-        status = {"state": "running", "started_at": started, "first_started_at": started, "identity": config.identity()}
+        status = {"state": "running", "started_at": started, "first_started_at": started,
+                  "identity": config.identity(), "mode": config.mode, "node_id": config.node_id}
         # Preserve this across configuration changes, including upgrades from versions
         # without repository.json. A failed attempt must not erase the bootstrap guard.
         status["repository_used"] = bool(previous.get("repository_used") or previous.get("success_at"))
         if previous.get("identity") == config.identity():
             status["first_started_at"] = previous.get("first_started_at", previous.get("started_at", started))
-            for field in ("success_at", "snapshot_id"):
+            for field in ("success_at", "snapshot_id", "logs_snapshot_id"):
                 if field in previous:
                     status[field] = previous[field]
         write_status(config, status)
-        job = Job(config, previous_status=previous)
+        if config.runtime is None:
+            config.runtime = RuntimeStatus(config)
+        config.runtime.update("running", "repository", started_at=started)
+        job = Job(config, previous_status=previous, runtime=config.runtime)
         try:
             # Network/lock retries are local to each Restic operation. Never re-export the
             # database merely because an upload or its final receipt temporarily failed.
-            snapshot = job.backup()
-            status.update(state="success", finished_at=utcnow(), success_at=utcnow(), snapshot_id=snapshot,
-                          repository_used=True)
+            result = job.backup()
+            # Keep the return value useful for callers that wrap Job.backup;
+            # the real job records the application snapshot explicitly.
+            application_snapshot = job.application_snapshot_id or (result if isinstance(result, str) else None)
+            status.update(state="success", finished_at=utcnow(), success_at=utcnow(),
+                          repository_used=True, logs_snapshot_id=job.logs_snapshot_id)
+            if application_snapshot:
+                status["snapshot_id"] = application_snapshot
+            else:
+                status.pop("snapshot_id", None)
             write_status(config, status)
-            print(json.dumps({"state": "success", "snapshot_id": snapshot,
+            config.runtime.update("success", "success", started_at=started)
+            print(json.dumps({"state": "success", "snapshot_id": application_snapshot,
                               "logs_snapshot_id": job.logs_snapshot_id,
                               "finished_at": status["finished_at"]}), flush=True)
         except Exception as error:
             message = str(error) if isinstance(error, BackupError) else "Backup failed; inspect local configuration and permissions"
             status.update(state="failed", finished_at=utcnow(), error=message)
+            if job.logs_snapshot_id:
+                status["logs_snapshot_id"] = job.logs_snapshot_id
             write_status(config, status)
+            config.runtime.update("failed", "error", started_at=started)
             raise BackupError(message) from None
 
 
@@ -776,15 +946,50 @@ def health(config):
         return False
 
 
+def query_snapshot(config, snapshot_id):
+    """Read one authenticated remote receipt, without depending on local index state."""
+    import catalog
+    if not isinstance(snapshot_id, str) or not catalog.SNAPSHOT_ID.fullmatch(snapshot_id):
+        raise BackupError("Snapshot details require a complete 64-character hexadecimal ID")
+    config.prepare()
+    output = Job(config).command("Selected snapshot verification",
+                                 ["restic", "--no-lock", "--no-cache", "cat", "snapshot", snapshot_id],
+                                 config.repository_env(), monitor=False)
+    try:
+        receipt = json.loads(output)
+        if not isinstance(receipt, dict):
+            raise ValueError()
+        receipt["id"] = snapshot_id
+        item = catalog.normalize_snapshot(receipt, config)
+        if item is None:
+            raise ValueError()
+    except ValueError:
+        raise BackupError("Selected snapshot could not be verified for this host, tag and backup type") from None
+    return {**catalog.restore_details(config, item), "verified_at": utcnow()}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("init", "backup", "run", "snapshots", "log-snapshots", "check", "health"):
         commands.add_parser(name)
+    find = commands.add_parser("find-snapshots", help="Query the bounded local snapshot index without scanning the repository")
+    find.add_argument("--query-json", help=argparse.SUPPRESS)
+    for name in ("kind", "q", "host", "node", "tag", "path", "from", "to", "min-bytes", "max-bytes",
+                 "min-duration", "max-duration", "sort", "order", "page", "page-size"):
+        find.add_argument("--" + name)
+    detail = commands.add_parser("snapshot-detail", help="Read one exact snapshot directly from the repository; no local index required")
+    detail.add_argument("snapshot")
+    index = commands.add_parser("index-snapshots", help="Import historical snapshot metadata in resumable batches")
+    index.add_argument("--batch-size", type=int, default=100)
+    index.add_argument("--restart", action="store_true", help="Enumerate repository IDs again; existing indexed snapshots are idempotent")
     for name in ("restore-files", "restore-logs"):
         restore = commands.add_parser(name)
         restore.add_argument("snapshot")
         restore.add_argument("destination")
+        if name == "restore-logs":
+            restore.add_argument("--node",
+                                 help="explicit source node for cross-node recovery; defaults to BACKUP_NODE_ID")
     retention = commands.add_parser("retention")
     retention.add_argument("--apply", action="store_true", help="Explicitly forget/prune expired snapshots")
     args = parser.parse_args(argv)
@@ -792,10 +997,39 @@ def main(argv=None):
     config = Config()
     if args.command == "health":
         return 0 if health(config) else 1
+    if args.command == "find-snapshots":
+        import catalog
+        try:
+            params = {key: value for key, value in vars(args).items() if key not in ("command", "query_json") and value is not None}
+            if args.query_json is not None:
+                if params or len(args.query_json) > 8192:
+                    raise ValueError("Invalid query arguments")
+                params = json.loads(args.query_json)
+                if not isinstance(params, dict) or not all(isinstance(key, str) and isinstance(value, str) for key, value in params.items()):
+                    raise ValueError("Invalid query arguments")
+            options = catalog.validate_query(params)
+            direct = query_snapshot(config, options["exact"]) if options["exact"] else None
+            print(json.dumps(catalog.query(config, params, direct_item=direct), ensure_ascii=False))
+            return 0
+        except ValueError as error:
+            raise BackupError(str(error)) from None
+    if args.command == "snapshot-detail":
+        print(json.dumps(query_snapshot(config, args.snapshot), ensure_ascii=False))
+        return 0
+    if args.command == "index-snapshots":
+        from catalog_import import import_batch
+        print(json.dumps(import_batch(config, args.batch_size, args.restart), ensure_ascii=False))
+        return 0
     if args.command == "backup":
         perform_backup(config)
         return 0
     if args.command == "run":
+        panel_enabled = config.env.get("PANEL_ENABLED", "false")
+        if panel_enabled not in ("true", "false"):
+            raise BackupError("PANEL_ENABLED must be true or false")
+        if panel_enabled == "true":
+            from service import run
+            return run()
         while not STOPPING:
             try:
                 perform_backup(config)
@@ -810,10 +1044,15 @@ def main(argv=None):
             due = clock() + config.interval if config.schedule_mode == "interval" else scheduled.timestamp()
             print(json.dumps({"state": "waiting", "mode": config.schedule_mode,
                               "next_run_at": scheduled.isoformat()}), flush=True)
+            if config.runtime:
+                config.runtime.update("waiting", "waiting", next_run_at=scheduled.isoformat(),
+                                      started_at=config.runtime.current["started_at"])
             while not STOPPING:
                 remaining = due - clock()
                 if remaining <= 0:
                     break
+                if config.runtime:
+                    config.runtime.heartbeat()
                 time.sleep(min(1, remaining))
         return 0
     with job_lock(config):
@@ -844,15 +1083,19 @@ def main(argv=None):
         elif args.command == "check":
             print(job.restic("Repository integrity check", ["check", "--read-data"]))
         elif args.command in ("restore-files", "restore-logs"):
-            job.restore_files(args.snapshot, args.destination, logs_only=args.command == "restore-logs")
+            job.restore_files(args.snapshot, args.destination,
+                              logs_only=args.command == "restore-logs",
+                              node_id=getattr(args, "node", None))
         elif args.command == "retention":
             daily = integer(config.env, "BACKUP_KEEP_DAILY", 7, minimum=2)
             weekly = integer(config.env, "BACKUP_KEEP_WEEKLY", 4, minimum=0)
             monthly = integer(config.env, "BACKUP_KEEP_MONTHLY", 6, minimum=0)
             # Only application snapshots expire; log archives have a second
             # keep-tag guard and are never selected for normal retention.
+            # Origin-node tags describe provenance, not separate retention
+            # policies when the database writer changes within a deployment.
             options = ["forget", "--host", config.host, "--tag", config.tag + "," + APP_ROLE,
-                       "--keep-tag", LOG_ROLE, "--group-by", "host,tags",
+                       "--keep-tag", LOG_ROLE, "--group-by", "host",
                        "--keep-last", "2", "--keep-daily", str(daily), "--keep-weekly", str(weekly), "--keep-monthly", str(monthly)]
             if args.apply:
                 status = read_status(config)
@@ -861,11 +1104,23 @@ def main(argv=None):
                 options.append("--prune")
             else:
                 options.append("--dry-run")
-            print(job.restic("Repository retention", options))
+            options.append("--json")
+            result = job.restic("Repository retention", options)
+            print(result)
+            if args.apply:
+                try:
+                    import catalog
+                    for group in json.loads(result):
+                        for removed in group.get("remove", []):
+                            catalog.remove(config, removed["id"])
+                except (OSError, ValueError, TypeError, KeyError):
+                    print("Retention completed; local index cleanup needs review. Snapshot details verify availability before recovery.", file=sys.stderr, flush=True)
     return 0
 
 
 if __name__ == "__main__":
+    # The importer and optional panel share this module's signal/config state.
+    sys.modules.setdefault("runner", sys.modules[__name__])
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, stop)
     try:

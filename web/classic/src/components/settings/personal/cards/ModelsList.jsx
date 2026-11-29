@@ -29,10 +29,7 @@ import {
   Typography,
   Avatar,
 } from '@douyinfe/semi-ui';
-import {
-  IllustrationNoContent,
-  IllustrationNoContentDark,
-} from '@douyinfe/semi-illustrations';
+import EmptyStateIllustration from '../../../common/ui/EmptyStateIllustration';
 import { IconChevronDown, IconChevronUp } from '@douyinfe/semi-icons';
 import { Settings } from 'lucide-react';
 import { renderModelTag, getModelCategories } from '../../../../helpers';
@@ -110,14 +107,8 @@ const ModelsList = ({ t, models, modelsLoading, copyText }) => {
         ) : models.length === 0 ? (
           <div className='py-8'>
             <Empty
-              image={
-                <IllustrationNoContent style={{ width: 150, height: 150 }} />
-              }
-              darkModeImage={
-                <IllustrationNoContentDark
-                  style={{ width: 150, height: 150 }}
-                />
-              }
+              image={<EmptyStateIllustration />}
+              darkModeImage={<EmptyStateIllustration />}
               description={t('没有可用模型')}
               style={{ padding: '24px 0' }}
             />
@@ -190,16 +181,8 @@ const ModelsList = ({ t, models, modelsLoading, copyText }) => {
                 if (filteredModels.length === 0) {
                   return (
                     <Empty
-                      image={
-                        <IllustrationNoContent
-                          style={{ width: 120, height: 120 }}
-                        />
-                      }
-                      darkModeImage={
-                        <IllustrationNoContentDark
-                          style={{ width: 120, height: 120 }}
-                        />
-                      }
+                      image={<EmptyStateIllustration />}
+                      darkModeImage={<EmptyStateIllustration />}
                       description={t('该分类下没有可用模型')}
                       style={{ padding: '16px 0' }}
                     />

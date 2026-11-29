@@ -54,9 +54,6 @@ func TestContentAuditDatabaseMatrix(t *testing.T) {
 					_ = common.ApplyContentAuditSettings(string(value))
 				}
 			})
-			oldContentAuditDir := common.ContentAuditDir
-			common.ContentAuditDir = filepath.Join(t.TempDir(), "content-audit")
-			t.Cleanup(func() { common.ContentAuditDir = oldContentAuditDir })
 			db, err := gorm.Open(tc.dialector, &gorm.Config{})
 			require.NoError(t, err)
 			versionQuery := "SELECT version()"
@@ -68,6 +65,12 @@ func TestContentAuditDatabaseMatrix(t *testing.T) {
 			t.Logf("Database: %s", databaseVersion)
 			connection, err := db.DB()
 			require.NoError(t, err)
+			// This matrix owns its tables, including the token and log fixtures.
+			// Keep the shared test DSN empty for later migration matrices.
+			ownedTables := []any{&ContentAuditRecord{}, &ContentAuditPolicy{}, &ContentAuditSequence{}, &StoredBlob{}, &Token{}, &Log{}}
+			for _, table := range ownedTables {
+				require.False(t, db.Migrator().HasTable(table), "requires an empty dedicated content audit test database")
+			}
 			oldDB, oldLog := DB, LOG_DB
 			oldMainType, oldLogType := common.MainDatabaseType(), common.LogDatabaseType()
 			DB = db
@@ -87,6 +90,11 @@ func TestContentAuditDatabaseMatrix(t *testing.T) {
 				_ = connection.Close()
 				_ = logConnection.Close()
 			})
+			t.Cleanup(func() {
+				for _, table := range ownedTables {
+					assert.NoError(t, db.Migrator().DropTable(table))
+				}
+			})
 			// Existing tables are unchanged from the pre-feature schema. Seed legacy
 			// data first, then add the new tables and repeat migration for idempotency.
 			require.NoError(t, db.AutoMigrate(&Token{}))
@@ -95,7 +103,7 @@ func TestContentAuditDatabaseMatrix(t *testing.T) {
 			require.NoError(t, db.Create(&token).Error)
 			t.Cleanup(func() { _ = db.Unscoped().Where("user_id IN ?", []int{31001, 31002}).Delete(&Token{}).Error })
 			for range 2 {
-				require.NoError(t, db.AutoMigrate(&ContentAuditPolicy{}, &ContentAuditRecord{}, &ContentAuditSequence{}))
+				require.NoError(t, db.AutoMigrate(&ContentAuditPolicy{}, &ContentAuditRecord{}, &ContentAuditSequence{}, &StoredBlob{}))
 			}
 			t.Cleanup(func() {
 				_ = db.Where("user_id IN ?", []int{31001, 31002}).Delete(&ContentAuditPolicy{}).Error
@@ -124,14 +132,10 @@ func TestContentAuditDatabaseMatrix(t *testing.T) {
 			require.NoError(t, err)
 			require.EqualValues(t, 1, total)
 			require.Len(t, rows, 1)
-			assert.Empty(t, rows[0].EncryptedDetails)
+			assert.NotEmpty(t, rows[0].DetailBlobID)
 			result, err := GetContentAuditDetails(ctx, 31001, rows[0].ID)
 			require.NoError(t, err)
 			assert.Equal(t, details, result)
-			detailPath, err := contentAuditDetailsPath(31001, rows[0].ID)
-			require.NoError(t, err)
-			_, err = os.Stat(detailPath)
-			require.NoError(t, err)
 			_, err = GetContentAuditDetails(ctx, 31002, rows[0].ID)
 			require.Error(t, err)
 			require.NoError(t, DeleteContentAuditRecords(ctx, 31002, rows[0].ID))
@@ -175,8 +179,6 @@ func TestContentAuditDatabaseMatrix(t *testing.T) {
 			assert.Equal(t, largeDetails.Truncated, readDetails.Truncated)
 			assert.Equal(t, largeDetails.Matches, readDetails.Matches)
 			require.NoError(t, DeleteContentAuditRecords(ctx, 31001, ""))
-			_, err = os.Stat(detailPath)
-			assert.ErrorIs(t, err, os.ErrNotExist)
 			var remaining int64
 			require.NoError(t, db.Unscoped().Model(&ContentAuditRecord{}).Where("user_id = ?", 31001).Count(&remaining).Error)
 			assert.Zero(t, remaining)

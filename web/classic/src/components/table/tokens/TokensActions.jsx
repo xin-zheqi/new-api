@@ -18,7 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React, { useState } from 'react';
-import { Button, Space } from '@douyinfe/semi-ui';
+import { Button } from '@douyinfe/semi-ui';
+import { Plus, Copy, Trash2 } from 'lucide-react';
 import { showError } from '../../../helpers';
 import CopyTokensModal from './modals/CopyTokensModal';
 import DeleteTokensModal from './modals/DeleteTokensModal';
@@ -61,9 +62,11 @@ const TokensActions = ({
 
   return (
     <>
-      <div className='flex flex-wrap gap-2 w-full md:w-auto order-2 md:order-1'>
+      <div className='classic-token-actions flex flex-wrap gap-2'>
         <Button
           type='primary'
+          theme='solid'
+          icon={<Plus size={16} />}
           className='flex-1 md:flex-initial'
           onClick={() => {
             setEditingToken({
@@ -71,28 +74,40 @@ const TokensActions = ({
             });
             setShowEdit(true);
           }}
-          size='small'
+          size='default'
         >
           {t('添加令牌')}
         </Button>
 
-        <Button
-          type='tertiary'
-          className='flex-1 md:flex-initial'
-          onClick={handleCopySelectedTokens}
-          size='small'
-        >
-          {t('复制所选令牌')}
-        </Button>
+        {/* Selection actions retain the original confirmation/export handlers;
+            only their visibility changes in the user workspace. */}
+        {selectedKeys.length > 0 && (
+          <div className='classic-selection-actions flex flex-wrap items-center gap-2'>
+            <span className='text-semi-color-text-1 text-sm'>
+              {t('{{count}} selected', { count: selectedKeys.length })}
+            </span>
+            <Button
+              type='tertiary'
+              icon={<Copy size={14} />}
+              className='flex-1 md:flex-initial'
+              onClick={handleCopySelectedTokens}
+              size='default'
+            >
+              {t('复制所选令牌')}
+            </Button>
 
-        <Button
-          type='danger'
-          className='w-full md:w-auto'
-          onClick={handleDeleteSelectedTokens}
-          size='small'
-        >
-          {t('删除所选令牌')}
-        </Button>
+            <Button
+              type='danger'
+              theme='borderless'
+              icon={<Trash2 size={14} />}
+              className='w-full md:w-auto'
+              onClick={handleDeleteSelectedTokens}
+              size='default'
+            >
+              {t('删除所选令牌')}
+            </Button>
+          </div>
+        )}
       </div>
 
       <CopyTokensModal

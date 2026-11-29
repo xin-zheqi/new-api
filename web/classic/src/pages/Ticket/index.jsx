@@ -21,7 +21,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banner,
   Button,
-  Card,
   Empty,
   Input,
   Modal,
@@ -34,18 +33,23 @@ import {
   Typography,
 } from '@douyinfe/semi-ui';
 import {
-  IllustrationNoResult,
-  IllustrationNoResultDark,
-} from '@douyinfe/semi-illustrations';
-import { Eye, Plus, RefreshCw, RotateCcw, Search } from 'lucide-react';
+  ArrowLeft,
+  Eye,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import CardPro from '../../components/common/ui/CardPro';
 import CardTable from '../../components/common/ui/CardTable';
+import EmptyStateIllustration from '../../components/common/ui/EmptyStateIllustration';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { API, showError, showSuccess } from '../../helpers';
 import { createCardProPagination } from '../../helpers/utils';
 import TicketThread from './TicketThread';
 import { TicketImagePicker } from './TicketImage';
+import './ticket-enterprise.css';
 import {
   TICKET_CONTENT_MAX_LENGTH,
   TICKET_STATUS,
@@ -68,6 +72,10 @@ const DEFAULT_ADMIN_FILTERS = {
 
 const UserTicketCenter = () => {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const [showMobileThread, setShowMobileThread] = useState(false);
+  const listRef = useRef(null);
+  const threadRef = useRef(null);
   const [tickets, setTickets] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -87,6 +95,16 @@ const UserTicketCenter = () => {
   const listRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
   const selectedIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    if (showMobileThread) {
+      threadRef.current?.focus();
+      threadRef.current?.scrollIntoView({ block: 'start' });
+    } else {
+      listRef.current?.querySelector('[aria-pressed="true"]')?.focus();
+    }
+  }, [isMobile, showMobileThread]);
 
   const loadTickets = async (
     nextPage = page,
@@ -185,6 +203,7 @@ const UserTicketCenter = () => {
 
   useEffect(() => {
     loadDetail(selectedId);
+    if (!selectedId) setShowMobileThread(false);
   }, [selectedId]);
 
   useEffect(() => {
@@ -225,7 +244,12 @@ const UserTicketCenter = () => {
       setCreateTitle('');
       setCreateContent('');
       setCreateImage(null);
-      await loadTickets(1, pageSize, createdTicket?.id || null);
+      const nextSelectedId = await loadTickets(
+        1,
+        pageSize,
+        createdTicket?.id || null,
+      );
+      if (nextSelectedId) setShowMobileThread(true);
     } catch (error) {
       showError(getTicketErrorMessage(error, t, t('创建工单失败')));
     } finally {
@@ -266,26 +290,24 @@ const UserTicketCenter = () => {
   };
 
   const canCreate = !listLoading && !listError && !creating && !activeTicketId;
-  const createTooltip = activeTicketId
-    ? t('当前工单结束后才能创建新工单')
-    : listLoading
-      ? t('加载中...')
-      : listError
-        ? t('加载工单列表失败')
-        : t('创建新工单');
+  let createTooltip = t('创建新工单');
+  if (activeTicketId) {
+    createTooltip = t(
+      '每次只能有一个进行中的工单。当前工单由管理员结束后，您才能创建新工单。',
+    );
+  } else if (listLoading) {
+    createTooltip = t('加载中...');
+  } else if (listError) {
+    createTooltip = t('加载工单列表失败');
+  }
 
   return (
-    <div className='ticket-center-page mt-[60px] w-full px-2 pb-4'>
-      <div className='mx-auto max-w-7xl space-y-3'>
-        <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
-          <div>
-            <Title heading={3} className='m-0'>
-              {t('工单中心')}
-            </Title>
-            <Text type='tertiary'>
-              {t('查看历史问题，并与管理员继续沟通。')}
-            </Text>
-          </div>
+    <div className='ticket-center-page classic-ticket-page'>
+      <div className='classic-ticket-page-content'>
+        <header className='classic-ticket-page-header'>
+          <Title heading={3} className='m-0'>
+            {t('工单中心')}
+          </Title>
           <Tooltip content={createTooltip}>
             <span>
               <Button
@@ -299,18 +321,7 @@ const UserTicketCenter = () => {
               </Button>
             </span>
           </Tooltip>
-        </div>
-
-        {!!activeTicketId && (
-          <Banner
-            type='info'
-            description={t(
-              '每次只能有一个进行中的工单。当前工单由管理员结束后，您才能创建新工单。',
-            )}
-            closeIcon={null}
-            className='!rounded-md'
-          />
-        )}
+        </header>
         {listError && (
           <Banner
             type='danger'
@@ -320,10 +331,20 @@ const UserTicketCenter = () => {
           />
         )}
 
-        <div className='grid min-w-0 gap-3 lg:grid-cols-[320px_minmax(0,1fr)]'>
-          <Card className='!rounded-lg' bodyStyle={{ padding: 0 }}>
-            <div className='flex items-center justify-between border-b border-[var(--semi-color-border)] px-4 py-3'>
-              <Text strong>{t('我的工单')}</Text>
+        {/* One inbox surface keeps the list and conversation related without
+            duplicating the thread's status in page-level banners. */}
+        <div className='classic-ticket-inbox'>
+          <section
+            ref={listRef}
+            hidden={isMobile && showMobileThread}
+            aria-label={t('我的工单')}
+            className='classic-ticket-list-pane'
+          >
+            <div className='classic-ticket-list-heading'>
+              <div>
+                <Text strong>{t('我的工单')}</Text>
+                <span>{t('共 {{count}} 条', { count: total })}</span>
+              </div>
               <Tooltip content={t('刷新列表')}>
                 <Button
                   aria-label={t('刷新列表')}
@@ -337,7 +358,7 @@ const UserTicketCenter = () => {
                 />
               </Tooltip>
             </div>
-            <div className='min-h-[240px]'>
+            <div className='classic-ticket-list'>
               {!listLoading && tickets.length === 0 ? (
                 <div className='flex min-h-[240px] items-center justify-center p-4'>
                   <Empty description={t('暂无工单记录')} />
@@ -350,36 +371,35 @@ const UserTicketCenter = () => {
                     <button
                       key={item.id}
                       type='button'
-                      className={`block w-full border-b border-[var(--semi-color-border)] px-4 py-3 text-left transition-colors ${
-                        selected
-                          ? 'bg-[var(--semi-color-primary-light-default)]'
-                          : 'hover:bg-[var(--semi-color-fill-0)]'
-                      }`}
+                      className='classic-ticket-list-item'
                       aria-pressed={selected}
                       disabled={replying}
                       onClick={() => {
                         selectedIdRef.current = item.id;
                         setSelectedId(item.id);
+                        setShowMobileThread(true);
                       }}
                     >
-                      <div className='flex items-start justify-between gap-2'>
-                        <span
-                          className='line-clamp-2 min-w-0 font-medium'
-                          style={{ overflowWrap: 'anywhere' }}
-                        >
-                          {item.title}
-                        </span>
+                      <div className='classic-ticket-list-kicker'>
+                        <span>#{item.id}</span>
                         <Tag color={meta.color} size='small' shape='circle'>
                           {meta.label}
                         </Tag>
                       </div>
-                      <div className='mt-2 flex items-center justify-between gap-2 text-xs text-[var(--semi-color-text-2)]'>
-                        <span>#{item.id}</span>
+                      <strong className='classic-ticket-list-title'>
+                        {item.title}
+                      </strong>
+                      <div className='classic-ticket-list-meta'>
                         <span>
                           {formatTicketTime(
                             item.last_message_at || item.updated_at,
                           )}
                         </span>
+                        {Number.isFinite(item.message_count) && (
+                          <span>
+                            {t('消息数')}: {item.message_count}
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
@@ -387,7 +407,7 @@ const UserTicketCenter = () => {
               )}
             </div>
             {total > 0 && (
-              <div className='flex justify-center border-t border-[var(--semi-color-border)] p-3'>
+              <div className='classic-ticket-list-pagination'>
                 <Pagination
                   currentPage={page}
                   pageSize={pageSize}
@@ -400,9 +420,26 @@ const UserTicketCenter = () => {
                 />
               </div>
             )}
-          </Card>
+          </section>
 
-          <Card className='min-w-0 !rounded-lg'>
+          {/* Keep the thread mounted so mobile navigation preserves its reply draft. */}
+          <section
+            ref={threadRef}
+            hidden={isMobile && !showMobileThread}
+            tabIndex={-1}
+            aria-label={t('Ticket details')}
+            className='classic-ticket-thread-pane'
+          >
+            {isMobile && (
+              <Button
+                icon={<ArrowLeft size={16} />}
+                disabled={replying}
+                onClick={() => setShowMobileThread(false)}
+                className='classic-ticket-back'
+              >
+                {t('Back to ticket list')}
+              </Button>
+            )}
             <TicketThread
               ticket={ticket}
               loading={detailLoading}
@@ -410,20 +447,22 @@ const UserTicketCenter = () => {
               onReply={replyTicket}
               onRefresh={() => loadDetail(ticket?.id)}
             />
-          </Card>
+          </section>
         </div>
       </div>
 
       <Modal
         title={t('创建工单')}
         visible={createVisible}
-        width={640}
+        width='min(640px, calc(100vw - 24px))'
         okText={t('提交工单')}
         cancelText={t('取消')}
         confirmLoading={creating}
         okButtonProps={{
+          'aria-label': t('提交工单'),
           disabled: !createTitle.trim() || !createContent.trim() || !canCreate,
         }}
+        cancelButtonProps={{ 'aria-label': t('取消') }}
         onOk={createTicket}
         onCancel={() => {
           if (creating) return;
@@ -924,10 +963,10 @@ const AdminTicketCenter = () => {
           empty={
             <Empty
               image={
-                <IllustrationNoResult style={{ width: 150, height: 150 }} />
+                <EmptyStateIllustration style={{ width: 150, height: 150 }} />
               }
               darkModeImage={
-                <IllustrationNoResultDark style={{ width: 150, height: 150 }} />
+                <EmptyStateIllustration style={{ width: 150, height: 150 }} />
               }
               description={t('没有符合条件的工单')}
               style={{ padding: 30 }}

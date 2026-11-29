@@ -69,6 +69,7 @@ import {
   MessageSquare,
   Key,
   BarChart3,
+  ScrollText,
   PieChart,
   Image as ImageIcon,
   CheckSquare,
@@ -125,8 +126,10 @@ export function getLucideIcon(key, selected = false) {
 
   // 根据不同的key返回不同的图标
   switch (key) {
-    case 'detail':
+    case 'workbench':
       return <LayoutDashboard {...commonProps} color={iconColor} />;
+    case 'detail':
+      return <BarChart3 {...commonProps} color={iconColor} />;
     case 'playground':
       return <TerminalSquare {...commonProps} color={iconColor} />;
     case 'chat':
@@ -134,10 +137,11 @@ export function getLucideIcon(key, selected = false) {
     case 'token':
       return <Key {...commonProps} color={iconColor} />;
     case 'log':
-      return <BarChart3 {...commonProps} color={iconColor} />;
+      return <ScrollText {...commonProps} color={iconColor} />;
     case 'token_usage':
       return <PieChart {...commonProps} color={iconColor} />;
     case 'content_audit':
+    case 'upstream_risk':
       return <ShieldCheck {...commonProps} color={iconColor} />;
     case 'midjourney':
       return <ImageIcon {...commonProps} color={iconColor} />;
@@ -152,6 +156,7 @@ export function getLucideIcon(key, selected = false) {
     case 'user':
     case 'personal':
       return <User {...commonProps} color={iconColor} />;
+    case 'pricing':
     case 'models':
       return <Package {...commonProps} color={iconColor} />;
     case 'deployment':

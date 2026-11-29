@@ -59,6 +59,7 @@ export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
 interface SystemConfigState {
   config: SystemConfig
   loading: boolean
+  hasConfig: boolean
   loadedLogoUrl: string
   setConfig: (config: Partial<SystemConfig>) => void
   setLoadedLogoUrl: (url: string) => void
@@ -78,9 +79,12 @@ export const useSystemConfigStore = create<SystemConfigState>()(
         currency: { ...DEFAULT_CURRENCY_CONFIG },
       },
       loading: true,
+      // Runtime-only: persisted branding must not replace the initial blank icon.
+      hasConfig: false,
       loadedLogoUrl: DEFAULT_LOGO,
       setConfig: (newConfig) =>
         set((state) => ({
+          hasConfig: true,
           config: {
             ...state.config,
             ...newConfig,

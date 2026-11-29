@@ -19,11 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 
 import React, { useMemo } from 'react';
 import { Card, Table, Empty } from '@douyinfe/semi-ui';
-import {
-  IllustrationNoResult,
-  IllustrationNoResultDark,
-} from '@douyinfe/semi-illustrations';
+import EmptyStateIllustration from '../../../../common/ui/EmptyStateIllustration';
 import { getPricingTableColumns } from './PricingTableColumns';
+import { useIsMobile } from '../../../../../hooks/common/useIsMobile';
 
 const PricingTable = ({
   filteredModels,
@@ -46,6 +44,7 @@ const PricingTable = ({
   openModelDetail,
   t,
 }) => {
+  const isMobile = useIsMobile();
   const columns = useMemo(() => {
     return getPricingTableColumns({
       t,
@@ -59,6 +58,7 @@ const PricingTable = ({
       tokenUnit,
       displayPrice,
       showRatio,
+      isMobile,
     });
   }, [
     t,
@@ -72,6 +72,7 @@ const PricingTable = ({
     tokenUnit,
     displayPrice,
     showRatio,
+    isMobile,
   ]);
 
   // 更新列定义中的 searchValue
@@ -108,12 +109,8 @@ const PricingTable = ({
           })}
           empty={
             <Empty
-              image={
-                <IllustrationNoResult style={{ width: 150, height: 150 }} />
-              }
-              darkModeImage={
-                <IllustrationNoResultDark style={{ width: 150, height: 150 }} />
-              }
+              image={<EmptyStateIllustration />}
+              darkModeImage={<EmptyStateIllustration />}
               description={t('搜索无结果')}
               style={{ padding: 30 }}
             />

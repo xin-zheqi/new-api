@@ -1,0 +1,87 @@
+.classic-topup-history .semi-modal-body {
+  min-width: 0;
+  padding-bottom: 16px;
+}
+
+.classic-topup-history-toolbar,
+.classic-topup-history-filters,
+.classic-topup-history-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.classic-topup-history-toolbar {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.classic-topup-history-filters {
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.classic-topup-history-search {
+  flex: 1 1 240px;
+}
+
+.classic-topup-history-search .semi-input-wrapper {
+  min-width: 0;
+  flex: 1;
+}
+
+.classic-topup-history-date {
+  flex: 1 1 310px;
+  min-width: 0;
+}
+
+.classic-topup-history-status {
+  flex: 0 0 112px;
+}
+
+.classic-topup-history .semi-table-thead > tr > th {
+  white-space: nowrap;
+}
+
+.classic-topup-history-order {
+  overflow-wrap: anywhere;
+}
+
+.classic-topup-history-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.classic-topup-history-pagination {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--semi-color-border);
+  padding-top: 16px;
+  margin-top: 12px;
+}
+
+.classic-topup-history-pagination .semi-page {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 767px) {
+  .classic-topup-history .semi-modal-body {
+    padding-inline: 0;
+  }
+
+  .classic-topup-history-filters {
+    flex-basis: 100%;
+  }
+
+  .classic-topup-history-search,
+  .classic-topup-history-date {
+    flex-basis: 100%;
+  }
+
+  .classic-topup-history-status {
+    flex-basis: 100%;
+  }
+}

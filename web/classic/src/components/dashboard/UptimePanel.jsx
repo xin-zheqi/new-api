@@ -28,10 +28,7 @@ import {
   Empty,
 } from '@douyinfe/semi-ui';
 import { Gauge, RefreshCw } from 'lucide-react';
-import {
-  IllustrationConstruction,
-  IllustrationConstructionDark,
-} from '@douyinfe/semi-illustrations';
+import EmptyStateIllustration from '../common/ui/EmptyStateIllustration';
 import ScrollableContainer from '../common/ui/ScrollableContainer';
 
 const UptimePanel = ({
@@ -49,7 +46,7 @@ const UptimePanel = ({
   return (
     <Card
       {...CARD_PROPS}
-      className='shadow-sm !rounded-2xl lg:col-span-1'
+      className='classic-dashboard-panel lg:col-span-1'
       title={
         <div className='flex items-center justify-between w-full gap-2'>
           <div className='flex items-center gap-2'>
@@ -117,9 +114,9 @@ const UptimePanel = ({
           ) : (
             <div className='flex justify-center items-center py-8'>
               <Empty
-                image={<IllustrationConstruction style={ILLUSTRATION_SIZE} />}
+                image={<EmptyStateIllustration style={ILLUSTRATION_SIZE} />}
                 darkModeImage={
-                  <IllustrationConstructionDark style={ILLUSTRATION_SIZE} />
+                  <EmptyStateIllustration style={ILLUSTRATION_SIZE} />
                 }
                 title={t('暂无监控数据')}
                 description={t('请联系管理员在系统设置中配置Uptime')}

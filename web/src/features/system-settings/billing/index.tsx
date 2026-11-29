@@ -27,6 +27,7 @@ import {
 const defaultBillingSettings: BillingSettings = {
   QuotaForNewUser: 0,
   PreConsumedQuota: 0,
+  InvitationRewardEnabled: true,
   QuotaForInviter: 0,
   QuotaForInvitee: 0,
   TopUpLink: '',

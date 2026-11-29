@@ -23,12 +23,11 @@ import { useTranslation } from 'react-i18next';
 import { getLucideIcon } from '../../helpers/render';
 import { ChevronLeft } from 'lucide-react';
 import { useSidebarCollapsed } from '../../hooks/common/useSidebarCollapsed';
-import { useSidebar } from '../../hooks/common/useSidebar';
+import { useWorkspaceNavigation } from '../../hooks/common/useWorkspaceNavigation';
 import { useMinimumLoadingTime } from '../../hooks/common/useMinimumLoadingTime';
-import { isAdmin, isRoot, showError } from '../../helpers';
+import { isAdmin, isRoot } from '../../helpers';
 import SkeletonWrapper from './components/SkeletonWrapper';
 import { UserContext } from '../../context/User';
-import { StatusContext } from '../../context/Status';
 
 import { Nav, Divider, Button } from '@douyinfe/semi-ui';
 
@@ -47,10 +46,12 @@ const routerMap = {
   log: '/console/log',
   token_usage: '/console/token-usage',
   content_audit: '/console/content-audit',
+  upstream_risk: '/console/upstream-risk',
   midjourney: '/console/midjourney',
   setting: '/console/setting',
   about: '/about',
-  detail: '/console',
+  workbench: '/console',
+  detail: '/console/dashboard',
   pricing: '/pricing',
   task: '/console/task',
   models: '/console/models',
@@ -66,145 +67,37 @@ const routerMap = {
 const SiderBar = ({ onNavigate = () => {} }) => {
   const { t } = useTranslation();
   const [userState] = useContext(UserContext);
-  const [statusState] = useContext(StatusContext);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const {
+    sections: userSections,
     isModuleVisible,
     hasSectionVisibleModules,
     loading: sidebarLoading,
-  } = useSidebar();
-
+  } = useWorkspaceNavigation();
   const showSkeleton = useMinimumLoadingTime(sidebarLoading, 200);
-
-  const [selectedKeys, setSelectedKeys] = useState(['home']);
-  const [chatItems, setChatItems] = useState([]);
   const [openedKeys, setOpenedKeys] = useState([]);
   const location = useLocation();
-  const [routerMapState, setRouterMapState] = useState(routerMap);
-  const lotteryEnabled = useMemo(() => {
-    try {
-      const status = JSON.parse(localStorage.getItem('status') || '{}');
-      return status.lottery_enabled !== false;
-    } catch {
-      return true;
+  const routerMapState = { ...routerMap };
+  for (const section of userSections) {
+    for (const item of section.items) {
+      for (const link of item.items || [item]) {
+        routerMapState[link.itemKey] = link.to;
+      }
     }
-  }, []);
-  const workspaceItems = useMemo(() => {
-    const items = [
-      {
-        text: t('数据看板'),
-        itemKey: 'detail',
-        to: '/detail',
-        className:
-          localStorage.getItem('enable_data_export') === 'true'
-            ? ''
-            : 'tableHiddle',
-      },
-      {
-        text: t('令牌管理'),
-        itemKey: 'token',
-        to: '/token',
-      },
-      {
-        text: t('令牌用量'),
-        itemKey: 'token_usage',
-        configKey: 'token',
-        to: '/token-usage',
-      },
-      ...(statusState?.status?.content_audit_enabled
-        ? [
-            {
-              text: t('Content audit'),
-              itemKey: 'content_audit',
-              configKey: 'token',
-              to: '/content-audit',
-            },
-          ]
-        : []),
-      {
-        text: t('使用日志'),
-        itemKey: 'log',
-        to: '/log',
-      },
-      {
-        text: t('绘图日志'),
-        itemKey: 'midjourney',
-        to: '/midjourney',
-        className:
-          localStorage.getItem('enable_drawing') === 'true'
-            ? ''
-            : 'tableHiddle',
-      },
-      {
-        text: t('任务日志'),
-        itemKey: 'task',
-        to: '/task',
-        className:
-          localStorage.getItem('enable_task') === 'true' ? '' : 'tableHiddle',
-      },
-    ];
-
-    // 根据配置过滤项目
-    const filteredItems = items.filter((item) => {
-      const configVisible = isModuleVisible(
-        'console',
-        item.configKey || item.itemKey,
-      );
-      return configVisible;
-    });
-
-    return filteredItems;
-  }, [
-    localStorage.getItem('enable_data_export'),
-    localStorage.getItem('enable_drawing'),
-    localStorage.getItem('enable_task'),
-    t,
-    isModuleVisible,
-    statusState?.status?.content_audit_enabled,
-  ]);
-
-  const financeItems = useMemo(() => {
-    const items = [
-      {
-        text: t('钱包管理'),
-        itemKey: 'topup',
-        to: '/topup',
-      },
-      {
-        text: t('抽奖活动'),
-        itemKey: 'lottery',
-        to: '/lottery',
-        className: lotteryEnabled ? '' : 'tableHiddle',
-      },
-      {
-        text: t('个人设置'),
-        itemKey: 'personal',
-        to: '/personal',
-      },
-      {
-        text: t('发票中心'),
-        itemKey: 'invoice',
-        to: '/console/invoice',
-        className: '',
-      },
-      {
-        text: t('工单中心'),
-        itemKey: 'ticket',
-        to: '/ticket',
-      },
-    ];
-
-    // 根据配置过滤项目
-    const filteredItems = items.filter((item) => {
-      const configVisible = isModuleVisible('personal', item.itemKey);
-      return configVisible;
-    });
-
-    return filteredItems;
-  }, [t, isModuleVisible, lotteryEnabled]);
+  }
+  const selectedKey = Object.keys(routerMapState).find(
+    (key) => routerMapState[key] === location.pathname,
+  );
+  const selectedKeys = selectedKey ? [selectedKey] : [];
 
   const adminItems = useMemo(() => {
     const items = [
+      {
+        text: t('Upstream risk control'),
+        itemKey: 'upstream_risk',
+        to: '/console/upstream-risk',
+        className: isAdmin() ? '' : 'tableHiddle',
+      },
       {
         text: t('渠道管理'),
         itemKey: 'channel',
@@ -288,104 +181,6 @@ const SiderBar = ({ onNavigate = () => {} }) => {
 
     return filteredItems;
   }, [isAdmin(), isRoot(), t, isModuleVisible]);
-
-  const chatMenuItems = useMemo(() => {
-    const items = [
-      {
-        text: t('操练场'),
-        itemKey: 'playground',
-        to: '/playground',
-      },
-      {
-        text: t('聊天'),
-        itemKey: 'chat',
-        items: chatItems,
-      },
-    ];
-
-    // 根据配置过滤项目
-    const filteredItems = items.filter((item) => {
-      const configVisible = isModuleVisible('chat', item.itemKey);
-      return configVisible;
-    });
-
-    return filteredItems;
-  }, [chatItems, t, isModuleVisible]);
-
-  // 更新路由映射，添加聊天路由
-  const updateRouterMapWithChats = (chats) => {
-    const newRouterMap = { ...routerMap };
-
-    if (Array.isArray(chats) && chats.length > 0) {
-      for (let i = 0; i < chats.length; i++) {
-        newRouterMap['chat' + i] = '/console/chat/' + i;
-      }
-    }
-
-    setRouterMapState(newRouterMap);
-    return newRouterMap;
-  };
-
-  // 加载聊天项
-  useEffect(() => {
-    let chats = localStorage.getItem('chats');
-    if (chats) {
-      try {
-        chats = JSON.parse(chats);
-        if (Array.isArray(chats)) {
-          let chatItems = [];
-          for (let i = 0; i < chats.length; i++) {
-            let shouldSkip = false;
-            let chat = {};
-            for (let key in chats[i]) {
-              let link = chats[i][key];
-              if (typeof link !== 'string') continue; // 确保链接是字符串
-              if (
-                link.startsWith('fluent') ||
-                link.startsWith('ccswitch') ||
-                link.startsWith('deepchat')
-              ) {
-                shouldSkip = true;
-                break;
-              }
-              chat.text = key;
-              chat.itemKey = 'chat' + i;
-              chat.to = '/console/chat/' + i;
-            }
-            if (shouldSkip || !chat.text) continue; // 避免推入空项
-            chatItems.push(chat);
-          }
-          setChatItems(chatItems);
-          updateRouterMapWithChats(chats);
-        }
-      } catch (e) {
-        showError('聊天数据解析失败');
-      }
-    }
-  }, []);
-
-  // 根据当前路径设置选中的菜单项
-  useEffect(() => {
-    const currentPath = location.pathname;
-    let matchingKey = Object.keys(routerMapState).find(
-      (key) => routerMapState[key] === currentPath,
-    );
-
-    // 处理聊天路由
-    if (!matchingKey && currentPath.startsWith('/console/chat/')) {
-      const chatIndex = currentPath.split('/').pop();
-      if (!isNaN(chatIndex)) {
-        matchingKey = 'chat' + chatIndex;
-      } else {
-        matchingKey = 'chat';
-      }
-    }
-
-    // 如果找到匹配的键，更新选中的键
-    if (matchingKey) {
-      setSelectedKeys([matchingKey]);
-    }
-  }, [location.pathname, routerMapState]);
 
   // 监控折叠状态变化以更新 body class
   useEffect(() => {
@@ -524,49 +319,30 @@ const SiderBar = ({ onNavigate = () => {} }) => {
             if (openedKeys.includes(key.itemKey)) {
               setOpenedKeys(openedKeys.filter((k) => k !== key.itemKey));
             }
-
-            setSelectedKeys([key.itemKey]);
           }}
           openKeys={openedKeys}
           onOpenChange={(data) => {
             setOpenedKeys(data.openKeys);
           }}
         >
-          {/* 聊天区域 */}
-          {hasSectionVisibleModules('chat') && (
-            <div className='sidebar-section'>
-              {!collapsed && (
-                <div className='sidebar-group-label'>{t('聊天')}</div>
-              )}
-              {chatMenuItems.map((item) => renderSubItem(item))}
-            </div>
-          )}
-
-          {/* 控制台区域 */}
-          {hasSectionVisibleModules('console') && (
-            <>
+          <div className='sidebar-section'>
+            {renderNavItem({
+              text: t('控制台'),
+              itemKey: 'workbench',
+              to: '/console',
+            })}
+          </div>
+          {userSections.map((section) => (
+            <React.Fragment key={section.key}>
               <Divider className='sidebar-divider' />
-              <div>
+              <div className='sidebar-section'>
                 {!collapsed && (
-                  <div className='sidebar-group-label'>{t('控制台')}</div>
+                  <div className='sidebar-group-label'>{section.title}</div>
                 )}
-                {workspaceItems.map((item) => renderNavItem(item))}
+                {section.items.map((item) => renderSubItem(item))}
               </div>
-            </>
-          )}
-
-          {/* 个人中心区域 */}
-          {hasSectionVisibleModules('personal') && (
-            <>
-              <Divider className='sidebar-divider' />
-              <div>
-                {!collapsed && (
-                  <div className='sidebar-group-label'>{t('个人中心')}</div>
-                )}
-                {financeItems.map((item) => renderNavItem(item))}
-              </div>
-            </>
-          )}
+            </React.Fragment>
+          ))}
 
           {/* 管理员区域 - 只在管理员时显示且配置允许时显示 */}
           {isAdmin() && hasSectionVisibleModules('admin') && (

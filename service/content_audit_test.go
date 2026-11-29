@@ -30,15 +30,12 @@ func auditServiceFixture(t testing.TB, action string) {
 	sqlDB.SetMaxOpenConns(1)
 	oldDB := model.DB
 	oldSettings := common.GetContentAuditSettings()
-	oldContentAuditDir := common.ContentAuditDir
 	model.DB = db
-	common.ContentAuditDir = filepath.Join(t.TempDir(), "content-audit")
 	t.Setenv("CRYPTO_SECRET", "test-audit-persistent-secret")
 	require.NoError(t, common.ApplyContentAuditSettings(`{"enabled":true,"retention_days":7}`))
-	require.NoError(t, db.AutoMigrate(&model.ContentAuditPolicy{}, &model.ContentAuditSequence{}, &model.ContentAuditRecord{}))
+	require.NoError(t, db.AutoMigrate(&model.ContentAuditPolicy{}, &model.ContentAuditSequence{}, &model.ContentAuditRecord{}, &model.StoredBlob{}))
 	t.Cleanup(func() {
 		model.DB = oldDB
-		common.ContentAuditDir = oldContentAuditDir
 		encoded, _ := common.Marshal(oldSettings)
 		_ = common.ApplyContentAuditSettings(string(encoded))
 		_ = sqlDB.Close()

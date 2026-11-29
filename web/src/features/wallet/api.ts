@@ -218,8 +218,10 @@ export async function requestWaffoPancakePayment(
 /**
  * Get affiliate code
  */
-export async function getAffiliateCode(): Promise<AffiliateCodeResponse> {
-  const res = await api.get('/api/user/aff')
+export async function getAffiliateCode(
+  signal?: AbortSignal
+): Promise<AffiliateCodeResponse> {
+  const res = await api.get('/api/user/aff', { signal, disableDuplicate: true })
   return res.data
 }
 

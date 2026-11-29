@@ -644,6 +644,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	if resp == nil {
 		return nil, errors.New("resp is nil")
 	}
+	service.ObserveUpstreamRiskResponse(c, info, resp)
 	// Non-stream responses have no scanner callback to record first-byte
 	// latency. Mark the completed HTTP response here so channel tests and
 	// consume logs never report the synthetic -1s latency for a successful

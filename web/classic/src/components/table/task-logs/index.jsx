@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React from 'react';
-import { Layout } from '@douyinfe/semi-ui';
 import CardPro from '../../common/ui/CardPro';
 import TaskLogsTable from './TaskLogsTable';
 import TaskLogsActions from './TaskLogsActions';
@@ -29,13 +28,14 @@ import AudioPreviewModal from './modals/AudioPreviewModal';
 import { useTaskLogsData } from '../../../hooks/task-logs/useTaskLogsData';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { createCardProPagination } from '../../../helpers/utils';
+import '../../../styles/enterprise-logs.css';
 
 const TaskLogsPage = () => {
   const taskLogsData = useTaskLogsData();
   const isMobile = useIsMobile();
 
   return (
-    <>
+    <div className='classic-log-page'>
       {/* Modals */}
       <ColumnSelectorModal {...taskLogsData} />
       <ContentModal {...taskLogsData} isVideo={false} />
@@ -52,26 +52,31 @@ const TaskLogsPage = () => {
         audioClips={taskLogsData.audioClips}
       />
 
-      <Layout>
-        <CardPro
-          type='type2'
-          statsArea={<TaskLogsActions {...taskLogsData} />}
-          searchArea={<TaskLogsFilters {...taskLogsData} />}
-          paginationArea={createCardProPagination({
-            currentPage: taskLogsData.activePage,
-            pageSize: taskLogsData.pageSize,
-            total: taskLogsData.logCount,
-            onPageChange: taskLogsData.handlePageChange,
-            onPageSizeChange: taskLogsData.handlePageSizeChange,
-            isMobile: isMobile,
-            t: taskLogsData.t,
-          })}
-          t={taskLogsData.t}
-        >
+      <header className='classic-log-page-header'>
+        <h1>{taskLogsData.t('任务记录')}</h1>
+        <TaskLogsActions {...taskLogsData} />
+      </header>
+      <CardPro
+        className='classic-log-panel'
+        type='type2'
+        searchArea={<TaskLogsFilters {...taskLogsData} />}
+        collapseMobileActions={false}
+        paginationArea={createCardProPagination({
+          currentPage: taskLogsData.activePage,
+          pageSize: taskLogsData.pageSize,
+          total: taskLogsData.logCount,
+          onPageChange: taskLogsData.handlePageChange,
+          onPageSizeChange: taskLogsData.handlePageSizeChange,
+          isMobile: isMobile,
+          t: taskLogsData.t,
+        })}
+        t={taskLogsData.t}
+      >
+        <div className='classic-log-table'>
           <TaskLogsTable {...taskLogsData} />
-        </CardPro>
-      </Layout>
-    </>
+        </div>
+      </CardPro>
+    </div>
   );
 };
 

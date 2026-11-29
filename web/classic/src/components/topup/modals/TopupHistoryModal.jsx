@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import {
   Modal,
   Table,
@@ -30,11 +30,9 @@ import {
   Select,
   DatePicker,
   Switch,
+  Pagination,
 } from '@douyinfe/semi-ui';
-import {
-  IllustrationNoResult,
-  IllustrationNoResultDark,
-} from '@douyinfe/semi-illustrations';
+import EmptyStateIllustration from '../../common/ui/EmptyStateIllustration';
 import { Coins } from 'lucide-react';
 import { IconSearch } from '@douyinfe/semi-icons';
 import {
@@ -46,6 +44,7 @@ import {
 import { isAdmin, isRoot } from '../../../helpers/utils';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { getPaymentMethodDisplayName } from '../paymentMethodSettings';
+import './topup-history.css';
 const { Text } = Typography;
 const DEFAULT_MANUAL_CURRENCY = 'CNY';
 
@@ -87,9 +86,12 @@ const TopupHistoryModal = ({
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [keywordDraft, setKeywordDraft] = useState('');
   const [keyword, setKeyword] = useState('');
   const [dateRange, setDateRange] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [loadError, setLoadError] = useState('');
   const [manualModalVisible, setManualModalVisible] = useState(false);
   const [manualCreating, setManualCreating] = useState(false);
   const [manualUsersLoading, setManualUsersLoading] = useState(false);
@@ -107,40 +109,67 @@ const TopupHistoryModal = ({
     credit_balance: false,
   });
   const isMobile = useIsMobile();
-
-  const loadTopups = async (currentPage, currentPageSize) => {
-    setLoading(true);
-    try {
-      const base = isAdmin() ? '/api/user/topup' : '/api/user/topup/self';
-      const startTime = toUnixSeconds(dateRange?.[0]);
-      const endTime = toUnixSeconds(dateRange?.[1]);
-      const qs =
-        `p=${currentPage}&page_size=${currentPageSize}` +
-        (keyword ? `&keyword=${encodeURIComponent(keyword)}` : '') +
-        (startTime ? `&start_time=${startTime}` : '') +
-        (endTime ? `&end_time=${endTime}` : '') +
-        (statusFilter !== 'all' ? `&status=${statusFilter}` : '');
-      const endpoint = `${base}?${qs}`;
-      const res = await API.get(endpoint);
-      const { success, message, data } = res.data;
-      if (success) {
-        setTopups(data.items || []);
-        setTotal(data.total || 0);
-      } else {
-        Toast.error({ content: message || t('加载失败') });
-      }
-    } catch (error) {
-      Toast.error({ content: t('加载账单失败') });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const statusLabelId = useId();
 
   useEffect(() => {
-    if (visible) {
-      loadTopups(page, pageSize);
-    }
-  }, [visible, page, pageSize, keyword, dateRange, statusFilter]);
+    if (!visible) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError('');
+
+    const loadTopups = async () => {
+      try {
+        const base = isAdmin() ? '/api/user/topup' : '/api/user/topup/self';
+        const startTime = toUnixSeconds(dateRange?.[0]);
+        const endTime = toUnixSeconds(dateRange?.[1]);
+        const qs =
+          `p=${page}&page_size=${pageSize}` +
+          (keyword ? `&keyword=${encodeURIComponent(keyword)}` : '') +
+          (startTime ? `&start_time=${startTime}` : '') +
+          (endTime ? `&end_time=${endTime}` : '') +
+          (statusFilter !== 'all' ? `&status=${statusFilter}` : '');
+        const endpoint = `${base}?${qs}`;
+        const res = await API.get(endpoint, {
+          signal: controller.signal,
+          // Reopening must not reuse a request cancelled by the previous session.
+          disableDuplicate: true,
+          skipErrorHandler: true,
+        });
+        if (controller.signal.aborted) return;
+        const { success, message, data } = res.data;
+        if (success) {
+          setTopups(data.items || []);
+          setTotal(data.total || 0);
+        } else {
+          throw new Error(message || t('加载失败'));
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const message = error.response
+          ? t('加载账单失败')
+          : error.message || t('加载账单失败');
+        setTopups([]);
+        setTotal(0);
+        setLoadError(message);
+        Toast.error({ content: message });
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    loadTopups();
+    // Ignore late successes and failures when filters change or the modal closes.
+    return () => controller.abort();
+  }, [
+    visible,
+    page,
+    pageSize,
+    keyword,
+    dateRange,
+    statusFilter,
+    refreshVersion,
+    t,
+  ]);
 
   const handlePageChange = (currentPage) => {
     setPage(currentPage);
@@ -151,9 +180,11 @@ const TopupHistoryModal = ({
     setPage(1);
   };
 
-  const handleKeywordChange = (value) => {
-    setKeyword(value);
+  const handleSearch = (event) => {
+    event.preventDefault();
+    setKeyword(keywordDraft.trim());
     setPage(1);
+    setRefreshVersion((version) => version + 1);
   };
 
   const handleDateRangeChange = (value) => {
@@ -175,7 +206,7 @@ const TopupHistoryModal = ({
       const { success, message } = res.data;
       if (success) {
         Toast.success({ content: t('补单成功') });
-        await loadTopups(page, pageSize);
+        setRefreshVersion((version) => version + 1);
       } else {
         Toast.error({ content: message || t('补单失败') });
       }
@@ -300,7 +331,7 @@ const TopupHistoryModal = ({
       if (success) {
         Toast.success({ content: t('创建充值记录成功') });
         closeManualModal();
-        await loadTopups(page, pageSize);
+        setRefreshVersion((version) => version + 1);
       } else {
         Toast.error({ content: message || t('创建充值记录失败') });
       }
@@ -359,6 +390,7 @@ const TopupHistoryModal = ({
               title: t('用户ID'),
               dataIndex: 'user_id',
               key: 'user_id',
+              width: 80,
               render: (userId) => <Text>{userId ?? '-'}</Text>,
             },
           ]
@@ -367,18 +399,25 @@ const TopupHistoryModal = ({
         title: t('订单号'),
         dataIndex: 'trade_no',
         key: 'trade_no',
-        render: (text) => <Text copyable>{text}</Text>,
+        width: 250,
+        render: (text) => (
+          <Text className='classic-topup-history-order' copyable>
+            {text}
+          </Text>
+        ),
       },
       {
         title: t('支付方式'),
         dataIndex: 'payment_method',
         key: 'payment_method',
+        width: 130,
         render: renderPaymentMethod,
       },
       {
         title: t('充值额度'),
         dataIndex: 'amount',
         key: 'amount',
+        width: 120,
         render: (amount, record) => {
           if (isSubscriptionTopup(record)) {
             return (
@@ -399,8 +438,9 @@ const TopupHistoryModal = ({
         title: t('支付金额'),
         dataIndex: 'money',
         key: 'money',
+        width: 130,
         render: (money, record) => (
-          <Text type='danger'>
+          <Text className='classic-topup-history-amount'>
             {formatPaymentAmount(money, record.currency)}
           </Text>
         ),
@@ -409,6 +449,7 @@ const TopupHistoryModal = ({
         title: t('状态'),
         dataIndex: 'status',
         key: 'status',
+        width: 100,
         render: renderStatusBadge,
       },
     ];
@@ -418,6 +459,7 @@ const TopupHistoryModal = ({
       baseColumns.push({
         title: t('操作'),
         key: 'action',
+        width: 90,
         render: (_, record) => {
           const actions = [];
           if (record.status === 'pending') {
@@ -442,6 +484,7 @@ const TopupHistoryModal = ({
       title: t('创建时间'),
       dataIndex: 'create_time',
       key: 'create_time',
+      width: 180,
       render: (time) => timestamp2string(time),
     });
 
@@ -452,39 +495,55 @@ const TopupHistoryModal = ({
     <>
       <Modal
         title={t('充值账单')}
+        className='classic-topup-history'
         visible={visible}
         onCancel={onCancel}
         footer={null}
-        size={isMobile ? 'full-width' : 'large'}
+        width={isMobile ? 'calc(100% - 24px)' : 1080}
+        style={{ maxWidth: 'calc(100% - 24px)' }}
       >
-        <div className='mb-3 flex flex-col gap-2 md:flex-row'>
-          <Input
-            prefix={<IconSearch />}
-            placeholder={t('订单号')}
-            value={keyword}
-            onChange={handleKeywordChange}
-            showClear
-            style={{ flex: 1 }}
-          />
-          <DatePicker
-            type='dateTimeRange'
-            value={dateRange}
-            onChange={handleDateRangeChange}
-            showClear
-            placeholder={[t('开始时间'), t('结束时间')]}
-            style={{ width: isMobile ? '100%' : 320 }}
-          />
-          <Select
-            value={statusFilter}
-            onChange={handleStatusFilterChange}
-            style={{ width: isMobile ? '100%' : 140 }}
+        <div className='classic-topup-history-toolbar'>
+          <form
+            className='classic-topup-history-filters'
+            onSubmit={handleSearch}
           >
-            <Select.Option value='all'>{t('全部状态')}</Select.Option>
-            <Select.Option value='success'>{t('成功')}</Select.Option>
-            <Select.Option value='pending'>{t('待支付')}</Select.Option>
-            <Select.Option value='failed'>{t('失败')}</Select.Option>
-            <Select.Option value='expired'>{t('已过期')}</Select.Option>
-          </Select>
+            <div className='classic-topup-history-search'>
+              <Input
+                prefix={<IconSearch />}
+                placeholder={t('订单号')}
+                aria-label={t('订单号')}
+                value={keywordDraft}
+                onChange={setKeywordDraft}
+                showClear
+              />
+              <Button htmlType='submit' theme='solid' type='primary'>
+                {t('查询')}
+              </Button>
+            </div>
+            <DatePicker
+              className='classic-topup-history-date'
+              type='dateTimeRange'
+              value={dateRange}
+              onChange={handleDateRangeChange}
+              showClear
+              placeholder={[t('开始时间'), t('结束时间')]}
+            />
+            <Select
+              className='classic-topup-history-status'
+              aria-labelledby={statusLabelId}
+              value={statusFilter}
+              onChange={handleStatusFilterChange}
+            >
+              <Select.Option value='all'>{t('全部状态')}</Select.Option>
+              <Select.Option value='success'>{t('成功')}</Select.Option>
+              <Select.Option value='pending'>{t('待支付')}</Select.Option>
+              <Select.Option value='failed'>{t('失败')}</Select.Option>
+              <Select.Option value='expired'>{t('已过期')}</Select.Option>
+            </Select>
+            <span id={statusLabelId} className='sr-only'>
+              {t('状态')}
+            </span>
+          </form>
           {userIsRoot && (
             <Button type='primary' onClick={openManualModal}>
               {t('创建充值记录')}
@@ -496,29 +555,31 @@ const TopupHistoryModal = ({
           dataSource={topups}
           loading={loading}
           rowKey='id'
-          pagination={{
-            currentPage: page,
-            pageSize: pageSize,
-            total: total,
-            showSizeChanger: true,
-            pageSizeOpts: [10, 20, 50, 100],
-            onPageChange: handlePageChange,
-            onPageSizeChange: handlePageSizeChange,
-          }}
+          scroll={{ x: userIsAdmin ? 1080 : 910 }}
+          pagination={false}
           size='small'
           empty={
             <Empty
-              image={
-                <IllustrationNoResult style={{ width: 150, height: 150 }} />
-              }
-              darkModeImage={
-                <IllustrationNoResultDark style={{ width: 150, height: 150 }} />
-              }
-              description={t('暂无充值记录')}
+              image={<EmptyStateIllustration />}
+              darkModeImage={<EmptyStateIllustration />}
+              description={loadError || t('暂无充值记录')}
               style={{ padding: 30 }}
             />
           }
         />
+        <div className='classic-topup-history-pagination'>
+          <Pagination
+            currentPage={page}
+            pageSize={pageSize}
+            total={total}
+            showSizeChanger
+            pageSizeOpts={[10, 20, 50, 100]}
+            onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
+            preventPageChangeOnPageSizeChange
+            disabled={loading}
+          />
+        </div>
       </Modal>
 
       {userIsRoot && (

@@ -24,13 +24,31 @@ import PricingContent from './content/PricingContent';
 import ModelDetailSideSheet from '../modal/ModelDetailSideSheet';
 import { useModelPricingData } from '../../../../hooks/model-pricing/useModelPricingData';
 import { useIsMobile } from '../../../../hooks/common/useIsMobile';
+import '../../../../styles/enterprise-resources.css';
 
 const PricingPage = () => {
   const pricingData = useModelPricingData();
   const { Sider, Content } = Layout;
   const isMobile = useIsMobile();
   const [showRatio, setShowRatio] = React.useState(false);
-  const [viewMode, setViewMode] = React.useState('card');
+  const [viewMode, setViewModeState] = React.useState(() => {
+    try {
+      return localStorage.getItem('classic-pricing-view-mode') === 'card'
+        ? 'card'
+        : 'table';
+    } catch {
+      return 'table';
+    }
+  });
+  const setViewMode = React.useCallback((mode) => {
+    if (mode !== 'card' && mode !== 'table') return;
+    setViewModeState(mode);
+    try {
+      localStorage.setItem('classic-pricing-view-mode', mode);
+    } catch {
+      // The selected view still works when browser storage is unavailable.
+    }
+  }, []);
   const allProps = {
     ...pricingData,
     showRatio,
@@ -40,7 +58,7 @@ const PricingPage = () => {
   };
 
   return (
-    <div className='bg-white'>
+    <div className='classic-model-catalog'>
       <Layout className='pricing-layout'>
         {!isMobile && (
           <Sider className='pricing-scroll-hide pricing-sidebar'>

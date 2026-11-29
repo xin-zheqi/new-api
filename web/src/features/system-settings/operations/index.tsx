@@ -27,6 +27,8 @@ import {
 } from './section-registry.tsx'
 
 const defaultOperationsSettings: OperationsSettings = {
+  HeaderNavModules: '',
+  UpstreamRiskRecordingEnabled: false,
   RetryTimes: 0,
   DefaultCollapseSidebar: false,
   DemoSiteEnabled: false,

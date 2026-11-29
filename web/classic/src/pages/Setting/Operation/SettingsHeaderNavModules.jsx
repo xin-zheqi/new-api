@@ -30,6 +30,7 @@ import {
 import { API, showError, showSuccess } from '../../../helpers';
 import { useTranslation } from 'react-i18next';
 import { StatusContext } from '../../../context/Status';
+import { isImmersiveHome } from '../../../helpers/headerNavModules';
 
 const { Text } = Typography;
 
@@ -41,6 +42,7 @@ export default function SettingsHeaderNavModules(props) {
   // 顶栏模块管理状态
   const [headerNavModules, setHeaderNavModules] = useState({
     home: true,
+    homeImmersive: false,
     console: true,
     balance: true,
     pricing: {
@@ -54,6 +56,7 @@ export default function SettingsHeaderNavModules(props) {
 
   const buildDefaultHeaderNavModules = () => ({
     home: true,
+    homeImmersive: false,
     console: true,
     balance: true,
     pricing: {
@@ -68,6 +71,10 @@ export default function SettingsHeaderNavModules(props) {
   const normalizeHeaderNavModules = (modules) => {
     const defaults = buildDefaultHeaderNavModules();
     const normalized = { ...defaults, ...modules };
+    normalized.homeImmersive = isImmersiveHome(
+      { HeaderNavModules: modules },
+      '/',
+    );
 
     // 处理向后兼容性：如果pricing是boolean，转换为对象格式
     if (typeof normalized.pricing === 'boolean') {
@@ -179,6 +186,11 @@ export default function SettingsHeaderNavModules(props) {
       description: t('用户主页，展示系统信息'),
     },
     {
+      key: 'homeImmersive',
+      title: t('Homepage immersive mode'),
+      description: t('Hide the header and footer on the homepage.'),
+    },
+    {
       key: 'console',
       title: t('控制台'),
       description: t('用户控制面板，管理账户'),
@@ -265,6 +277,7 @@ export default function SettingsHeaderNavModules(props) {
                   </div>
                   <div style={{ marginLeft: '16px' }}>
                     <Switch
+                      aria-label={module.title}
                       checked={
                         module.key === 'pricing'
                           ? headerNavModules[module.key]?.enabled

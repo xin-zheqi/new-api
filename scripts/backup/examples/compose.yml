@@ -123,6 +123,14 @@ services:
       BACKUP_DATABASES: new-api
       # 同一 PostgreSQL 上另有日志库时，改成 "new-api,new-api-log"。
 
+      # 单机或主节点使用 database-and-logs；从节点只运行 logs-only。
+      BACKUP_MODE: "database-and-logs"
+      # 同一部署的 BACKUP_HOST 保持一致，每台节点使用唯一 BACKUP_NODE_ID。
+      BACKUP_NODE_ID: new-api-node-1
+      # PostgreSQL 的业务数据已在数据库中；默认不采集 data。
+      # 当前 runner 尚未实现 MySQL 导出。
+      BACKUP_INCLUDE_DATA: "false"
+
       # Existing rclone:oss: repositories with BACKUP_OSS_* remain supported.
       BACKUP_PASSWORD_FILE: /run/secrets/restic-password
       # 空路径首次初始化只启动一个节点；已有仓库在更新/迁移时自动验证并复用。
@@ -144,6 +152,8 @@ services:
       BACKUP_RETRY_DELAY_SECONDS: "10"
       BACKUP_MIN_FREE_MB: "1024"
       BACKUP_MAX_DUMP_MB: "4096"
+      # PostgreSQL custom-format dump compression level (0-9). 9 saves the most space.
+      BACKUP_DB_COMPRESSION: "9"
       BACKUP_MAX_CACHE_MB: "512"
       BACKUP_BW_LIMIT: "8M"
       # 保留参数仅在显式执行 retention 时生效，不会自动删除历史快照。
@@ -152,17 +162,18 @@ services:
       BACKUP_KEEP_MONTHLY: "6"
       BACKUP_HEALTH_MAX_AGE_HOURS: ""
     volumes:
-      # 确认这两个 source 与应用当前实际使用的宿主机目录相同。
-      - type: bind
-        source: ./data
-        target: /source/data
-        read_only: true
-        bind: {create_host_path: false}
+      # 只采集本节点的程序日志；同一仓库通过 BACKUP_NODE_ID 区分节点。
       - type: bind
         source: ./logs
         target: /source/logs
         read_only: true
         bind: {create_host_path: false}
+      # SQLite 或确有外部持久文件时才挂载 data，并同时设 BACKUP_INCLUDE_DATA=true。
+      # - type: bind
+      #   source: ./data
+      #   target: /source/data
+      #   read_only: true
+      #   bind: {create_host_path: false}
       - type: bind
         # 如果服务器文件名为 docker-compose.yml，这里相应改为 ./docker-compose.yml。
         source: ./compose.yml

@@ -28,6 +28,12 @@ export const Route = createFileRoute(
   '/_authenticated/system-settings/site/$section'
 )({
   beforeLoad: ({ params }) => {
+    if (params.section === 'header-navigation') {
+      throw redirect({
+        to: '/system-settings/operations/$section',
+        params: { section: 'header-navigation' },
+      })
+    }
     const validSections = SITE_SECTION_IDS as unknown as string[]
     if (!validSections.includes(params.section)) {
       throw redirect({

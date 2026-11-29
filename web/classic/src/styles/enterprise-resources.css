@@ -1,0 +1,437 @@
+/*
+Copyright (C) 2025 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+/* Resource pages keep their existing controls and table behavior. These
+   surfaces are scoped so the administrator's dense tables are unchanged. */
+.classic-token-workspace,
+.classic-token-usage-page {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 112px);
+  color: var(--semi-color-text-0);
+}
+
+.classic-resource-page-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-bottom: 20px;
+}
+
+.classic-resource-page-titlebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.classic-resource-page-header h1,
+.classic-resource-page-header h2 {
+  margin: 0;
+  color: var(--semi-color-text-0);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-token-actions {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.classic-resource-list-panel.semi-card,
+.classic-token-usage-panel.semi-card {
+  flex: 0 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: var(--semi-color-bg-1);
+  box-shadow: none;
+}
+
+.classic-resource-list-panel > .semi-card-body,
+.classic-token-usage-panel > .semi-card-body {
+  min-height: 0;
+}
+
+.classic-token-workspace .classic-token-panel > .semi-card-header {
+  padding: 16px !important;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-token-workspace .classic-token-panel > .semi-card-body {
+  padding: 0 !important;
+}
+
+.classic-token-panel .semi-card-footer,
+.classic-token-usage-panel .semi-card-footer {
+  padding: 16px;
+}
+
+.classic-token-filters {
+  width: 100%;
+}
+
+.classic-token-filter-fields,
+.classic-token-filter-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-token-filter-fields {
+  width: 100%;
+}
+
+.classic-token-search-field {
+  flex: 0 1 240px;
+  min-width: 180px;
+}
+
+.classic-token-filter-fields [hidden] {
+  display: none;
+}
+
+.classic-token-panel .classic-record-card.semi-card,
+.classic-token-usage-panel .classic-record-card.semi-card {
+  border: 0;
+  border-bottom: 1px solid var(--semi-color-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.classic-token-panel .classic-record-card > .semi-card-body,
+.classic-token-usage-panel .classic-record-card > .semi-card-body {
+  padding: 16px !important;
+}
+
+.classic-token-panel .classic-record-card .border-dashed,
+.classic-token-usage-panel .classic-record-card .border-dashed {
+  border: 0;
+  padding-block: 5px;
+}
+
+.classic-token-panel > .semi-card-body > .flex.flex-col,
+.classic-token-usage-panel > .semi-card-body > .flex.flex-col {
+  gap: 0;
+}
+
+.classic-usage-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding-block: 8px;
+}
+
+.classic-usage-metric {
+  min-width: 0;
+  padding: 8px 24px;
+}
+
+.classic-usage-metric + .classic-usage-metric {
+  border-left: 1px solid var(--semi-color-border);
+}
+
+.classic-usage-metric dt {
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.classic-usage-metric dd {
+  margin: 8px 0 0;
+  color: var(--semi-color-text-0);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.classic-token-usage-panel > .semi-card-header {
+  padding: 16px !important;
+}
+
+.classic-token-usage-panel > .semi-card-body {
+  padding: 0 !important;
+}
+
+/* Keep filters on a shared baseline while allowing the date range and actions
+   to move together on narrow consoles. Query/export handlers stay unchanged. */
+.classic-usage-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 112px minmax(300px, 1.6fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.classic-usage-filters > *,
+.classic-usage-preset .semi-select {
+  min-width: 0;
+  width: 100%;
+}
+
+.classic-usage-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 1199px) {
+  .classic-usage-filters {
+    grid-template-columns: minmax(0, 1fr) 112px;
+  }
+
+  .classic-usage-date-range,
+  .classic-usage-filter-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The catalog remains available as a table or a grid. Grid items emphasize
+   names and prices instead of decorative avatars or elevated tiles. */
+.classic-model-catalog {
+  background: var(--semi-color-bg-0);
+}
+
+.classic-catalog-header {
+  background: var(--semi-color-bg-1);
+  color: var(--semi-color-text-0);
+}
+
+.classic-catalog-intro {
+  padding: 20px 24px;
+}
+
+.classic-catalog-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.classic-catalog-heading h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.classic-catalog-vendor-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.classic-catalog-count {
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-catalog-description,
+.classic-catalog-description-full {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.classic-catalog-description {
+  display: -webkit-box;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--semi-color-text-2);
+  text-align: left;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.classic-catalog-description:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: 4px;
+}
+
+.classic-catalog-actions {
+  padding: 12px 24px;
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.classic-model-grid-view {
+  padding: 8px 8px 0;
+}
+
+.classic-model-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.classic-model-card.semi-card {
+  min-width: 0;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 16px;
+  background: var(--semi-color-bg-1);
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.classic-model-card.semi-card:hover,
+.classic-model-card-selected.semi-card {
+  border-color: var(--semi-color-primary);
+}
+
+.classic-model-card-selected.semi-card {
+  background: var(--semi-color-primary-light-default);
+}
+
+.classic-model-card > .semi-card-body {
+  padding: 24px !important;
+}
+
+.classic-model-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  color: var(--semi-color-text-1);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.classic-model-name {
+  margin: 0;
+  color: var(--semi-color-text-0);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.classic-model-prices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--semi-color-text-1);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-model-description {
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+@media (min-width: 1280px) {
+  .classic-model-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .classic-model-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .classic-token-workspace,
+  .classic-token-usage-page {
+    display: block;
+    max-height: none;
+    padding-bottom: 24px;
+  }
+
+  .classic-resource-list-panel.semi-card,
+  .classic-token-usage-panel.semi-card {
+    max-height: none;
+  }
+
+  .classic-resource-page-header {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .classic-resource-page-header h1,
+  .classic-resource-page-header h2 {
+    font-size: 22px;
+  }
+
+  .classic-token-actions {
+    max-width: 100%;
+  }
+
+  .classic-token-actions .classic-selection-actions {
+    flex-basis: 100%;
+    padding: 8px 0 0;
+    border-left: 0;
+  }
+
+  .classic-token-search-field {
+    flex: 1 1 100%;
+  }
+
+  .classic-token-filter-actions {
+    width: 100%;
+  }
+
+  .classic-token-filter-actions > .semi-button {
+    flex: 1 1 auto;
+  }
+
+  .classic-usage-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+
+  .classic-usage-metric {
+    padding: 4px 16px;
+  }
+
+  .classic-usage-metric:nth-child(3) {
+    border-left: 0;
+  }
+
+  .classic-usage-metric dd {
+    font-size: 22px;
+  }
+
+  .classic-usage-filter-actions > .semi-button {
+    flex: 1 1 auto;
+  }
+}

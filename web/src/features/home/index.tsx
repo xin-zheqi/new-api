@@ -23,7 +23,9 @@ import { PublicLayout } from '@/components/layout'
 import { Footer } from '@/components/layout/components/footer'
 import { RichContent } from '@/components/rich-content'
 import { useTheme } from '@/context/theme-provider'
+import { useStatus } from '@/hooks/use-status'
 import { isLikelyHtml } from '@/lib/content-format'
+import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { CTA, Features, Hero, HowItWorks, Stats } from './components'
@@ -36,6 +38,8 @@ export function Home() {
   const { auth } = useAuthStore()
   const isAuthenticated = !!auth.user
   const { content, isLoaded, isUrl } = useHomePageContent()
+  const { status } = useStatus()
+  const immersive = parseHeaderNavModulesFromStatus(status).homeImmersive
 
   const syncIframePreferences = useCallback(() => {
     try {
@@ -60,7 +64,7 @@ export function Home() {
 
   if (!isLoaded) {
     return (
-      <PublicLayout showMainContainer={false}>
+      <PublicLayout showMainContainer={false} showHeader={!immersive}>
         <main className='flex min-h-screen items-center justify-center'>
           <div className='text-muted-foreground'>{t('Loading...')}</div>
         </main>
@@ -71,7 +75,7 @@ export function Home() {
   if (content) {
     if (isUrl) {
       return (
-        <PublicLayout showMainContainer={false}>
+        <PublicLayout showMainContainer={false} showHeader={!immersive}>
           {/*
             allow-top-navigation-by-user-activation: the custom home page URL is
             admin-configured (trusted); this lets its target="_top" nav/menu links
@@ -96,7 +100,7 @@ export function Home() {
 
     if (contentIsHtml) {
       return (
-        <PublicLayout showMainContainer={false}>
+        <PublicLayout showMainContainer={false} showHeader={!immersive}>
           <RichContent
             mode='html'
             htmlVariant='isolated'
@@ -108,8 +112,8 @@ export function Home() {
     }
 
     return (
-      <PublicLayout>
-        <div className='mx-auto max-w-6xl px-4 py-8'>
+      <PublicLayout showHeader={!immersive} showMainContainer={!immersive}>
+        <div className={immersive ? undefined : 'mx-auto max-w-6xl px-4 py-8'}>
           <RichContent
             mode='markdown'
             content={content}
@@ -121,13 +125,13 @@ export function Home() {
   }
 
   return (
-    <PublicLayout showMainContainer={false}>
+    <PublicLayout showMainContainer={false} showHeader={!immersive}>
       <Hero isAuthenticated={isAuthenticated} />
       <Stats />
       <Features />
       <HowItWorks />
       <CTA isAuthenticated={isAuthenticated} />
-      <Footer />
+      {!immersive && <Footer />}
     </PublicLayout>
   )
 }

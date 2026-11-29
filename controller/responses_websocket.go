@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumNous/new-api/relay"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -39,7 +40,7 @@ var responsesWSRequestEngine = sync.OnceValue(func() *gin.Engine {
 		c.Set(common.RequestIdKey, state.requestID)
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())
 		c.Next()
-	}, middleware.BodyStorageCleanup(), middleware.TokenAuth(), middleware.ModelRequestRateLimit(), func(c *gin.Context) {
+	}, service.SnapshotUpstreamRiskHeaders, middleware.BodyStorageCleanup(), middleware.TokenAuth(), middleware.ModelRequestRateLimit(), func(c *gin.Context) {
 		state := c.Request.Context().Value(responsesWSRequestContextKey{}).(*responsesWSRequestState)
 		state.apiError = state.handle(c)
 		if state.apiError != nil {
@@ -76,12 +77,14 @@ func (w *responsesWSResponseWriter) Write(data []byte) (int, error) {
 
 func newResponsesWSRequestRunner(c *gin.Context) relay.ResponsesWSRequestRunner {
 	// Capture credentials before channel selection or header overrides. Resolve
-	// the peer once with the public router's trusted-proxy configuration.
+	// the client IP once using the same resolver as HTTP authentication and limits.
 	headers := c.Request.Header.Clone()
 	for _, name := range []string{"Connection", "Upgrade", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Extensions", "Sec-WebSocket-Protocol", "Content-Length", "Content-Encoding"} {
 		headers.Del(name)
 	}
-	remoteAddr := net.JoinHostPort(c.ClientIP(), "0")
+	remoteAddr := net.JoinHostPort(common.GetClientIP(c), "0")
+	// Internal turns use the resolved peer; do not resolve a forwarded header again.
+	headers.Del(common.InternalRealIPHeader)
 	return func(request *http.Request, requestID string, handle func(*gin.Context) *types.NewAPIError) *types.NewAPIError {
 		state := &responsesWSRequestState{requestID: requestID, handle: handle}
 		ctx := context.WithValue(request.Context(), responsesWSRequestContextKey{}, state)

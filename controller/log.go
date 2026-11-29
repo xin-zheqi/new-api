@@ -107,47 +107,59 @@ func GetLogsStat(c *gin.Context) {
 	modelName := c.Query("model_name")
 	channel, _ := strconv.Atoi(c.Query("channel"))
 	group := c.Query("group")
-	stat, err := model.SumUsedQuota(logType, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group)
+	stat, err := model.GetLogStatistics(c.Request.Context(), model.LogStatFilter{
+		Type: logType, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp,
+		ModelName: modelName, Username: username, TokenName: tokenName, Channel: channel, Group: group,
+		RequestId: c.Query("request_id"), UpstreamRequestId: c.Query("upstream_request_id"),
+	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	//tokenNum := model.SumUsedToken(logType, startTimestamp, endTimestamp, modelName, username, "")
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"quota": stat.Quota,
-			"rpm":   stat.Rpm,
-			"tpm":   stat.Tpm,
+			"quota":         stat.Quota,
+			"count":         stat.Count,
+			"token":         stat.Token,
+			"token_pending": stat.TokenPending,
+			"tpm_pending":   stat.TpmPending,
+			"rpm":           stat.Rpm,
+			"tpm":           stat.Tpm,
 		},
 	})
 	return
 }
 
 func GetLogsSelfStat(c *gin.Context) {
-	username := c.GetString("username")
+	userId := c.GetInt("id")
 	logType, _ := strconv.Atoi(c.Query("type"))
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	tokenName := c.Query("token_name")
 	modelName := c.Query("model_name")
-	channel, _ := strconv.Atoi(c.Query("channel"))
 	group := c.Query("group")
-	quotaNum, err := model.SumUsedQuota(logType, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group)
+	quotaNum, err := model.GetLogStatistics(c.Request.Context(), model.LogStatFilter{
+		Type: logType, StartTimestamp: startTimestamp, EndTimestamp: endTimestamp, UserId: &userId,
+		ModelName: modelName, TokenName: tokenName, Group: group,
+		RequestId: c.Query("request_id"), UpstreamRequestId: c.Query("upstream_request_id"),
+	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	//tokenNum := model.SumUsedToken(logType, startTimestamp, endTimestamp, modelName, username, tokenName)
 	c.JSON(200, gin.H{
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"quota": quotaNum.Quota,
-			"rpm":   quotaNum.Rpm,
-			"tpm":   quotaNum.Tpm,
-			//"token": tokenNum,
+			"quota":         quotaNum.Quota,
+			"count":         quotaNum.Count,
+			"token":         quotaNum.Token,
+			"token_pending": quotaNum.TokenPending,
+			"tpm_pending":   quotaNum.TpmPending,
+			"rpm":           quotaNum.Rpm,
+			"tpm":           quotaNum.Tpm,
 		},
 	})
 	return

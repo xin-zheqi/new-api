@@ -56,13 +56,12 @@ docker compose -f recovery.compose.yml run --rm --no-deps restore \
 
 `incident-001` 必须尚不存在。工具会执行 `restic restore --verify`，并验证快照属于配置的原 HOST/TAG；它不会把恢复内容覆盖到业务目录，也不会导入数据库。失败会返回非零状态；不要把部分恢复目录当作完整备份，处理原因后换一个新的目标子目录重试。
 
-`snapshots` 和 `restore-files` 只处理当前应用角色快照。普通应用快照包含数据库导出、`data` 和配置，不包含程序日志；恢复无需读取任何日志快照。格式 `2` 清单中的日志 ID 和时间仅用于采集信息查询。日志独立永久保存，使用下方 `log-snapshots` 与 `restore-logs` 选择恢复。两种恢复入口要求相应角色的 ID，不提供旧格式兼容恢复。日志与数据库有各自的采集时间，不表示同一时刻的事务一致性。
+`snapshots` 和 `restore-files` 只处理当前应用角色快照。普通应用快照包含数据库导出和配置；只有显式启用 `BACKUP_INCLUDE_DATA=true` 时才包含外部 `data` 文件，不包含程序日志。恢复无需读取任何日志快照。清单中的日志 ID、节点和时间仅用于采集信息查询。日志独立永久保存，使用下方 `log-snapshots` 与 `restore-logs` 选择恢复。两种恢复入口要求相应角色的 ID。日志与数据库有各自的采集时间，不表示同一时刻的事务一致性。
 
 默认备份布局恢复后为：
 
 ```text
 restore-output/incident-001/
-  source/data/                    应用文件
   source/config/                  备份时的 Compose、配置文件
   state/job-随机目录/
     manifest.json                 数据库名称、导出文件名、校验和
@@ -86,8 +85,8 @@ if len(manifests) != 1:
     raise SystemExit("未找到唯一导出清单；如修改过 BACKUP_STATE_DIR，请先核对恢复目录布局")
 manifest = manifests[0]
 data = json.loads(manifest.read_text(encoding="utf-8"))
-if data.get("format") != 2 or not data.get("databases"):
-    raise SystemExit("导出清单格式不正确")
+if not data.get("databases"):
+    raise SystemExit("导出清单缺少数据库导出")
 for item in data["databases"]:
     dump = (manifest.parent / item["file"]).resolve()
     if dump.parent != manifest.parent.resolve() or not dump.is_file():
@@ -111,8 +110,11 @@ PY
 docker compose -f recovery.compose.yml run --rm --no-deps restore log-snapshots
 
 docker compose -f recovery.compose.yml run --rm --no-deps restore \
-  restore-logs REPLACE_WITH_LOG_SNAPSHOT_ID /restore/logs-001
+  restore-logs REPLACE_WITH_LOG_SNAPSHOT_ID /restore/logs-001 \
+  --node REPLACE_WITH_LOG_NODE_ID
 ```
+
+独立恢复机器使用 `--node` 指定日志原节点；如果已将 `BACKUP_NODE_ID` 配置为原节点 ID，则可以省略 `--node`。在原部署上恢复本机日志时也无需重复指定。省略参数后若快照属于其他节点，命令会在读取快照元数据后、下载备份数据块前拒绝。
 
 列表为 JSON，仅包含独立日志角色快照，按 `time` 及其时区选择需要的明确 ID。`logs-001` 必须尚不存在，ID 至少 8 位十六进制。默认结果在 `restore-output/logs-001/source/logs`；改过源路径时保留原路径层级。命令只恢复所选轮次的日志，不恢复数据库、`data` 或部署配置，也不会把不同轮次的同名文件拼接。即使对应轮次的应用快照已经按保留策略删除，仍可以独立恢复日志。
 
@@ -181,12 +183,14 @@ docker exec "$PG_CONTAINER" psql -X -U root -d new-api -v ON_ERROR_STOP=1 \
 (
   set -eu
   mkdir recovered-app-001
-  cp -a restore-output/incident-001/source/data recovered-app-001/data
+  if [ -d restore-output/incident-001/source/data ]; then
+    cp -a restore-output/incident-001/source/data recovered-app-001/data
+  fi
   mkdir recovered-app-001/logs
 )
 ```
 
-普通恢复不包含程序日志，上例为新应用准备空日志目录。需要历史日志时，另用 `restore-logs` 恢复到独立目录核对。现有应用与备份 Compose 的日志绑定采用 `create_host_path: false`，启动前仍须准备宿主机日志目录，不能依赖运行时缺失处理自动创建绑定源。
+普通恢复不包含程序日志，上例为新应用准备空日志目录。需要历史日志时，另用 `restore-logs` 恢复到独立目录核对。只有包含外部文件的快照才会出现 `source/data`。现有应用与备份 Compose 的日志绑定采用 `create_host_path: false`，启动前仍须准备宿主机日志目录，不能依赖运行时缺失处理自动创建绑定源。
 
 在新应用目录重新审阅并填写可信的部署配置，指向新恢复库和新 `data`/`logs`。沿用原 `CRYPTO_SECRET` 才能解密存量渠道等数据；不能随意生成一个新值替代。恢复启动时保留原应用密钥及必要配置，后续轮换应使用应用支持的流程；若需使旧登录失效，再有计划地轮换会话密钥。
 

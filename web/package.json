@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "rsbuild dev",
     "build": "rsbuild build",
+    "build:backup-panel": "rsbuild build --config rsbuild.backup-panel.config.ts",
+    "dev:backup-panel": "rsbuild dev --config rsbuild.backup-panel.config.ts",
     "build:check": "tsgo -b && rsbuild build",
     "typecheck": "tsgo -b",
     "lint": "oxlint -c .oxlintrc.json .",

@@ -17,9 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React from 'react';
+import React, { useId, useState } from 'react';
 import { Button, Form } from '@douyinfe/semi-ui';
-import { IconSearch } from '@douyinfe/semi-icons';
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconSearch,
+} from '@douyinfe/semi-icons';
 
 import { DATE_RANGE_PRESETS } from '../../../constants/console.constants';
 
@@ -33,21 +37,29 @@ const TaskLogsFilters = ({
   isAdminUser,
   t,
 }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [filterValues, setFilterValues] = useState(formInitValues || {});
+  const advancedId = useId();
+  const extraCount = ['task_id', ...(isAdminUser ? ['channel_id'] : [])].filter(
+    (field) => String(filterValues[field] ?? '').trim() !== '',
+  ).length;
+
   return (
     <Form
       initValues={formInitValues}
       getFormApi={(api) => setFormApi(api)}
       onSubmit={refresh}
+      onValueChange={setFilterValues}
       allowEmpty={true}
       autoComplete='off'
       layout='vertical'
       trigger='change'
       stopValidateWithError={false}
     >
-      <div className='flex flex-col gap-2'>
-        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2'>
+      <div className='classic-log-filters'>
+        <div className='classic-log-filter-primary-row'>
           {/* 时间选择器 */}
-          <div className='col-span-1 lg:col-span-2'>
+          <div className='classic-log-date-range'>
             <Form.DatePicker
               field='dateRange'
               className='w-full'
@@ -64,35 +76,10 @@ const TaskLogsFilters = ({
             />
           </div>
 
-          {/* 任务 ID */}
-          <Form.Input
-            field='task_id'
-            prefix={<IconSearch />}
-            placeholder={t('任务 ID')}
-            showClear
-            pure
-            size='small'
-          />
-
-          {/* 渠道 ID - 仅管理员可见 */}
-          {isAdminUser && (
-            <Form.Input
-              field='channel_id'
-              prefix={<IconSearch />}
-              placeholder={t('渠道 ID')}
-              showClear
-              pure
-              size='small'
-            />
-          )}
-        </div>
-
-        {/* 操作按钮区域 */}
-        <div className='flex justify-between items-center'>
-          <div></div>
-          <div className='flex gap-2'>
+          <div className='classic-log-filter-buttons'>
             <Button
-              type='tertiary'
+              type='primary'
+              className='classic-log-filter-primary'
               htmlType='submit'
               loading={loading}
               size='small'
@@ -101,27 +88,79 @@ const TaskLogsFilters = ({
             </Button>
             <Button
               type='tertiary'
+              htmlType='button'
+              size='small'
               onClick={() => {
                 if (formApi) {
                   formApi.reset();
-                  // 重置后立即查询，使用setTimeout确保表单重置完成
-                  setTimeout(() => {
-                    refresh();
-                  }, 100);
+                  setTimeout(() => refresh(), 100);
                 }
               }}
-              size='small'
             >
               {t('重置')}
             </Button>
             <Button
               type='tertiary'
+              htmlType='button'
+              size='small'
+              icon={
+                expanded ? (
+                  <IconChevronUp aria-hidden='true' />
+                ) : (
+                  <IconChevronDown aria-hidden='true' />
+                )
+              }
+              aria-expanded={expanded}
+              aria-controls={advancedId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? t('收起') : t('More filters')}
+              {extraCount > 0 && (
+                <span
+                  className='classic-log-filter-count'
+                  title={t('{{count}} selected', { count: extraCount })}
+                >
+                  {extraCount}
+                </span>
+              )}
+            </Button>
+            <Button
+              type='tertiary'
+              htmlType='button'
               onClick={() => setShowColumnSelector(true)}
               size='small'
             >
               {t('列设置')}
             </Button>
           </div>
+        </div>
+        {/* Keep fields registered when collapsed; hiding filters never clears their values. */}
+        <div
+          id={advancedId}
+          hidden={!expanded}
+          className='classic-log-advanced classic-log-filter-grid'
+        >
+          {/* 任务 ID */}
+          <Form.Input
+            field='task_id'
+            label={t('任务 ID')}
+            prefix={<IconSearch />}
+            placeholder={t('任务 ID')}
+            showClear
+            size='small'
+          />
+
+          {/* 渠道 ID - 仅管理员可见 */}
+          {isAdminUser && (
+            <Form.Input
+              field='channel_id'
+              label={t('渠道 ID')}
+              prefix={<IconSearch />}
+              placeholder={t('渠道 ID')}
+              showClear
+              size='small'
+            />
+          )}
         </div>
       </div>
     </Form>

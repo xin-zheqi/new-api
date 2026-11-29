@@ -103,14 +103,17 @@ func CheckSetup() {
 		// No setup record exists, check if we have a root user
 		if RootUserExists() {
 			common.SysLog("system is not initialized, but root user exists")
-			// Create setup record
-			newSetup := Setup{
-				Version:       common.Version,
-				InitializedAt: time.Now().Unix(),
-			}
-			err := DB.Create(&newSetup).Error
-			if err != nil {
-				common.SysLog("failed to create setup record: " + err.Error())
+			// Every node recognizes an existing installation; only the master
+			// backfills its legacy setup record in the shared database.
+			if common.IsMasterNode {
+				newSetup := Setup{
+					Version:       common.Version,
+					InitializedAt: time.Now().Unix(),
+				}
+				err := DB.Create(&newSetup).Error
+				if err != nil {
+					common.SysLog("failed to create setup record: " + err.Error())
+				}
 			}
 			constant.Setup = true
 		} else {
@@ -418,8 +421,11 @@ func migrateDB() error {
 		&UserSession{},
 		&AuthFlow{},
 		&ContentAuditPolicy{},
+		&UpstreamRiskRecord{},
+		&UpstreamRiskPayload{},
 		&ContentAuditRecord{},
 		&ContentAuditSequence{},
+		&StoredBlob{},
 		&ExternalIdentityClaim{},
 		&PasskeyCredential{},
 		&Option{},
@@ -464,6 +470,12 @@ func migrateDB() error {
 	}
 	err := DB.AutoMigrate(autoMigrateModels...)
 	if err != nil {
+		return err
+	}
+	if err := migrateLegacyPersistentBlobs(); err != nil {
+		return err
+	}
+	if err := dropLegacyPersistentFileColumns(); err != nil {
 		return err
 	}
 	if err := InitializeUserAuthVersions(); err != nil {
@@ -520,8 +532,11 @@ func migrateDBFast() error {
 		{&Token{}, "Token"},
 		{&User{}, "User"},
 		{&ContentAuditPolicy{}, "ContentAuditPolicy"},
+		{&UpstreamRiskRecord{}, "UpstreamRiskRecord"},
+		{&UpstreamRiskPayload{}, "UpstreamRiskPayload"},
 		{&ContentAuditRecord{}, "ContentAuditRecord"},
 		{&ContentAuditSequence{}, "ContentAuditSequence"},
+		{&StoredBlob{}, "StoredBlob"},
 		{&PasskeyCredential{}, "PasskeyCredential"},
 		{&Option{}, "Option"},
 		{&Redemption{}, "Redemption"},
@@ -585,6 +600,12 @@ func migrateDBFast() error {
 			return err
 		}
 	}
+	if err := migrateLegacyPersistentBlobs(); err != nil {
+		return err
+	}
+	if err := dropLegacyPersistentFileColumns(); err != nil {
+		return err
+	}
 	if err := normalizeTicketActiveSlotIndex(); err != nil {
 		return err
 	}
@@ -616,6 +637,412 @@ func migrateDBFast() error {
 		}
 	}
 	return nil
+}
+
+// dropLegacyPersistentFileColumns removes columns from the former file-backed
+// storage contract. Attachments, invoice PDFs, and audit details now live
+// exclusively in stored_blobs, so retaining those columns would leave a
+// misleading second storage contract in the schema.
+func dropLegacyPersistentFileColumns() error {
+	legacyColumns := []struct {
+		model interface{}
+		table string
+		name  string
+	}{
+		{&legacyTicketAttachment{}, "ticket_attachments", "storage_name"},
+		{&legacyInvoiceApplication{}, "invoice_applications", "pdf_path"},
+		{&legacyContentAuditRecord{}, "content_audit_records", "encrypted_details"},
+	}
+	for _, legacy := range legacyColumns {
+		hasColumn, err := databaseHasColumn(legacy.model, legacy.name)
+		if err != nil {
+			return err
+		}
+		if !hasColumn {
+			continue
+		}
+		if err := dropDatabaseColumn(legacy.model, legacy.table, legacy.name); err != nil {
+			return fmt.Errorf("drop legacy persistent file column %s: %w", legacy.name, err)
+		}
+	}
+	return nil
+}
+
+func dropDatabaseColumn(model interface{}, table, column string) error {
+	if DB == nil {
+		return errors.New("database is not initialized")
+	}
+	if DB.Dialector.Name() == string(common.DatabaseTypeSQLite) {
+		return dropSQLiteColumn(table, column)
+	}
+	quote := "`"
+	if DB.Dialector.Name() == string(common.DatabaseTypePostgreSQL) {
+		quote = `"`
+	}
+	return DB.Exec("ALTER TABLE " + quote + table + quote + " DROP COLUMN " + quote + column + quote).Error
+}
+
+func sqlitePragmaLiteral(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+}
+
+func sqliteIdentifier(value string) string {
+	return "`" + strings.ReplaceAll(value, "`", "``") + "`"
+}
+
+// dropSQLiteColumn rebuilds a table because the SQLite driver used by this
+// project intentionally does not implement ALTER TABLE ... DROP COLUMN. The
+// rebuild keeps all rows, inline constraints, indexes, and triggers that do
+// not depend on the removed column. It is used only during startup migrations,
+// before the application begins serving requests.
+func dropSQLiteColumn(table, column string) error {
+	type schemaObject struct {
+		ObjectType string `gorm:"column:type"`
+		Name       string `gorm:"column:name"`
+		SQL        string `gorm:"column:sql"`
+	}
+	var tableSQL string
+	if err := DB.Raw("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&tableSQL).Error; err != nil {
+		return fmt.Errorf("read SQLite schema for %s: %w", table, err)
+	}
+	if strings.TrimSpace(tableSQL) == "" {
+		return fmt.Errorf("SQLite table %s has no schema", table)
+	}
+	open, close, err := sqliteOuterParens(tableSQL)
+	if err != nil {
+		return fmt.Errorf("parse SQLite schema for %s: %w", table, err)
+	}
+	definitions := splitSQLiteDefinitions(tableSQL[open+1 : close])
+	if len(definitions) == 0 {
+		return fmt.Errorf("SQLite table %s has no column definitions", table)
+	}
+	filteredDefinitions := make([]string, 0, len(definitions))
+	removed := false
+	for _, definition := range definitions {
+		name, quoted := sqliteDefinitionName(definition)
+		if quoted && strings.EqualFold(name, column) {
+			removed = true
+			continue
+		}
+		filteredDefinitions = append(filteredDefinitions, definition)
+	}
+	if !removed {
+		return nil
+	}
+
+	var columns []struct {
+		Name string `gorm:"column:name"`
+	}
+	if err := DB.Raw("PRAGMA table_info(" + sqlitePragmaLiteral(table) + ")").Scan(&columns).Error; err != nil {
+		return fmt.Errorf("list SQLite columns for %s: %w", table, err)
+	}
+	columnNames := make([]string, 0, len(columns))
+	for _, item := range columns {
+		if !strings.EqualFold(item.Name, column) {
+			columnNames = append(columnNames, sqliteIdentifier(item.Name))
+		}
+	}
+	if len(columnNames) == 0 {
+		return fmt.Errorf("cannot remove the only column %s from SQLite table %s", column, table)
+	}
+
+	var objects []schemaObject
+	if err := DB.Raw("SELECT type, name, sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY type, name", table).Scan(&objects).Error; err != nil {
+		return fmt.Errorf("read SQLite dependent objects for %s: %w", table, err)
+	}
+	var sequenceTableCount int64
+	if err := DB.Raw("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").Scan(&sequenceTableCount).Error; err != nil {
+		return fmt.Errorf("check SQLite sequence table: %w", err)
+	}
+	var sequenceValue int64
+	hasSequenceValue := false
+	if sequenceTableCount > 0 {
+		var sequenceRows int64
+		if err := DB.Raw("SELECT count(*) FROM sqlite_sequence WHERE name = ?", table).Scan(&sequenceRows).Error; err != nil {
+			return fmt.Errorf("read SQLite sequence for %s: %w", table, err)
+		}
+		if sequenceRows > 0 {
+			if err := DB.Raw("SELECT seq FROM sqlite_sequence WHERE name = ?", table).Scan(&sequenceValue).Error; err != nil {
+				return fmt.Errorf("read SQLite sequence value for %s: %w", table, err)
+			}
+			hasSequenceValue = true
+		}
+	}
+	dependent := strings.ToLower(column)
+	for _, object := range objects {
+		if object.ObjectType == "trigger" && strings.Contains(strings.ToLower(object.SQL), dependent) {
+			return fmt.Errorf("SQLite trigger %s depends on removed column %s", object.Name, column)
+		}
+	}
+	indexesToSkip := make(map[string]bool)
+	for _, object := range objects {
+		if object.ObjectType != "index" {
+			continue
+		}
+		var indexedColumns []struct {
+			Name string `gorm:"column:name"`
+		}
+		if err := DB.Raw("PRAGMA index_info(" + sqlitePragmaLiteral(object.Name) + ")").Scan(&indexedColumns).Error; err != nil {
+			return fmt.Errorf("inspect SQLite index %s: %w", object.Name, err)
+		}
+		for _, indexedColumn := range indexedColumns {
+			if strings.EqualFold(indexedColumn.Name, column) {
+				indexesToSkip[object.Name] = true
+				break
+			}
+		}
+	}
+
+	newTable := table + "__drop_column_tmp"
+	newTableSQL, err := sqliteRenameCreateTable(tableSQL[:open]+"("+strings.Join(filteredDefinitions, ",")+")"+tableSQL[close+1:], table, newTable)
+	if err != nil {
+		return err
+	}
+	insertColumns := strings.Join(columnNames, ",")
+	rebuild := func(tx *gorm.DB) error {
+		if err := tx.Exec("DROP TABLE IF EXISTS " + sqliteIdentifier(newTable)).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(newTableSQL).Error; err != nil {
+			return fmt.Errorf("create SQLite replacement table %s: %w", table, err)
+		}
+		copySQL := "INSERT INTO " + sqliteIdentifier(newTable) + " (" + insertColumns + ") SELECT " + insertColumns + " FROM " + sqliteIdentifier(table)
+		if err := tx.Exec(copySQL).Error; err != nil {
+			return fmt.Errorf("copy SQLite table %s: %w", table, err)
+		}
+		if err := tx.Exec("DROP TABLE " + sqliteIdentifier(table)).Error; err != nil {
+			return fmt.Errorf("drop SQLite table %s: %w", table, err)
+		}
+		if err := tx.Exec("ALTER TABLE " + sqliteIdentifier(newTable) + " RENAME TO " + sqliteIdentifier(table)).Error; err != nil {
+			return fmt.Errorf("rename SQLite replacement table %s: %w", table, err)
+		}
+		if hasSequenceValue {
+			if err := tx.Exec("DELETE FROM sqlite_sequence WHERE name = ?", table).Error; err != nil {
+				return fmt.Errorf("restore SQLite sequence for %s: %w", table, err)
+			}
+			if err := tx.Exec("INSERT INTO sqlite_sequence(name, seq) VALUES (?, ?)", table, sequenceValue).Error; err != nil {
+				return fmt.Errorf("write SQLite sequence for %s: %w", table, err)
+			}
+		}
+		for _, object := range objects {
+			if object.ObjectType == "index" && indexesToSkip[object.Name] {
+				continue
+			}
+			if err := tx.Exec(object.SQL).Error; err != nil {
+				return fmt.Errorf("recreate SQLite %s %s: %w", object.ObjectType, object.Name, err)
+			}
+		}
+		return nil
+	}
+	// SQLite's foreign_keys pragma is connection-scoped and cannot be changed
+	// while a transaction is active. Pin one connection, disable enforcement
+	// before BEGIN so dropping the old table cannot cascade-delete rows in
+	// referencing tables, and restore the previous setting after commit.
+	return rebuildSQLiteTable(rebuild)
+}
+
+func rebuildSQLiteTable(work func(*gorm.DB) error) error {
+	if DB == nil {
+		return errors.New("database is not initialized")
+	}
+	return DB.Connection(func(conn *gorm.DB) (result error) {
+		var enabled int
+		if err := conn.Raw("PRAGMA foreign_keys").Scan(&enabled).Error; err != nil {
+			return fmt.Errorf("read SQLite foreign_keys setting: %w", err)
+		}
+		if enabled != 0 {
+			defer func() {
+				if err := conn.Exec("PRAGMA foreign_keys = ON").Error; err != nil {
+					result = errors.Join(result, fmt.Errorf("restore SQLite foreign_keys after table rebuild: %w", err))
+				}
+			}()
+			if err := conn.Exec("PRAGMA foreign_keys = OFF").Error; err != nil {
+				return fmt.Errorf("disable SQLite foreign_keys for table rebuild: %w", err)
+			}
+			var current int
+			if err := conn.Raw("PRAGMA foreign_keys").Scan(&current).Error; err != nil {
+				return fmt.Errorf("verify SQLite foreign_keys setting: %w", err)
+			}
+			if current != 0 {
+				return errors.New("SQLite foreign_keys cannot be disabled inside an active transaction")
+			}
+		}
+		return conn.Transaction(func(tx *gorm.DB) error {
+			if err := work(tx); err != nil {
+				return err
+			}
+			// Verify before COMMIT so a constraint depending on the removed
+			// column rolls back the complete rebuild, preserving its old rows.
+			rows, err := tx.Raw("PRAGMA foreign_key_check").Rows()
+			if err != nil {
+				return fmt.Errorf("check SQLite foreign keys after table rebuild: %w", err)
+			}
+			defer rows.Close()
+			if rows.Next() {
+				return errors.New("SQLite table rebuild would leave invalid foreign key references")
+			}
+			if err := rows.Err(); err != nil {
+				return fmt.Errorf("check SQLite foreign keys after table rebuild: %w", err)
+			}
+			return nil
+		})
+	})
+}
+
+func sqliteOuterParens(sql string) (int, int, error) {
+	open := -1
+	depth := 0
+	quote := byte(0)
+	for i := 0; i < len(sql); i++ {
+		ch := sql[i]
+		if quote != 0 {
+			if ch == quote {
+				if i+1 < len(sql) && sql[i+1] == quote {
+					i++
+					continue
+				}
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '`', '\'', '"':
+			quote = ch
+		case '[':
+			quote = ']'
+		case '(':
+			if open == -1 {
+				open = i
+			}
+			depth++
+		case ')':
+			if open != -1 {
+				depth--
+				if depth == 0 {
+					return open, i, nil
+				}
+			}
+		}
+	}
+	return 0, 0, errors.New("unbalanced parentheses")
+}
+
+func splitSQLiteDefinitions(body string) []string {
+	definitions := make([]string, 0, 8)
+	start := 0
+	depth := 0
+	quote := byte(0)
+	for i := 0; i < len(body); i++ {
+		ch := body[i]
+		if quote != 0 {
+			if ch == quote {
+				if i+1 < len(body) && body[i+1] == quote {
+					i++
+					continue
+				}
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '`', '\'', '"':
+			quote = ch
+		case '[':
+			quote = ']'
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				if definition := strings.TrimSpace(body[start:i]); definition != "" {
+					definitions = append(definitions, definition)
+				}
+				start = i + 1
+			}
+		}
+	}
+	if definition := strings.TrimSpace(body[start:]); definition != "" {
+		definitions = append(definitions, definition)
+	}
+	return definitions
+}
+
+func sqliteDefinitionName(definition string) (string, bool) {
+	definition = strings.TrimSpace(definition)
+	if definition == "" {
+		return "", false
+	}
+	if definition[0] == '`' || definition[0] == '\'' || definition[0] == '"' {
+		quote := definition[0]
+		end := strings.IndexByte(definition[1:], quote)
+		if end < 0 {
+			return "", false
+		}
+		return definition[1 : end+1], true
+	}
+	if definition[0] == '[' {
+		end := strings.IndexByte(definition[1:], ']')
+		if end < 0 {
+			return "", false
+		}
+		return definition[1 : end+1], true
+	}
+	fields := strings.Fields(definition)
+	if len(fields) == 0 {
+		return "", false
+	}
+	switch strings.ToLower(fields[0]) {
+	case "primary", "constraint", "unique", "check", "foreign":
+		return "", false
+	default:
+		return strings.Trim(fields[0], "`'\""), true
+	}
+}
+
+func sqliteRenameCreateTable(sql, oldTable, newTable string) (string, error) {
+	open, _, err := sqliteOuterParens(sql)
+	if err != nil {
+		return "", err
+	}
+	prefix := sql[:open]
+	for _, quote := range []string{"`", "'", `"`, "["} {
+		closeQuote := quote
+		if quote == "[" {
+			closeQuote = "]"
+		}
+		oldName := quote + oldTable + closeQuote
+		if index := strings.Index(prefix, oldName); index >= 0 {
+			return prefix[:index] + sqliteIdentifier(newTable) + prefix[index+len(oldName):] + sql[open:], nil
+		}
+	}
+	index := strings.LastIndex(strings.ToLower(prefix), strings.ToLower(oldTable))
+	if index < 0 {
+		return "", fmt.Errorf("SQLite table %s is missing from CREATE TABLE statement", oldTable)
+	}
+	return prefix[:index] + sqliteIdentifier(newTable) + prefix[index+len(oldTable):] + sql[open:], nil
+}
+
+// databaseHasColumn inspects the actual table schema instead of asking GORM
+// to resolve a field from the current runtime model. The legacy columns are
+// intentionally absent from those models, so Migrator.HasColumn would always
+// report false even when an older database still contains the column.
+func databaseHasColumn(model interface{}, name string) (bool, error) {
+	if DB == nil {
+		return false, errors.New("database is not initialized")
+	}
+	columns, err := DB.Migrator().ColumnTypes(model)
+	if err != nil {
+		return false, fmt.Errorf("inspect database column %s: %w", name, err)
+	}
+	for _, column := range columns {
+		if strings.EqualFold(column.Name(), name) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 const invoiceApplicationIndexMigrationKey = "InvoiceApplicationIndexMigrationV1"
@@ -962,7 +1389,10 @@ func migrateLOGDB() error {
 	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
 		return migrateClickHouseLogDB()
 	}
-	return LOG_DB.AutoMigrate(&Log{})
+	if err := LOG_DB.AutoMigrate(&Log{}); err != nil {
+		return err
+	}
+	return nil
 }
 
 func migrateClickHouseLogDB() error {

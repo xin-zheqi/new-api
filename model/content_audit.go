@@ -4,11 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -32,109 +27,17 @@ type ContentAuditSequence struct {
 }
 
 type ContentAuditRecord struct {
-	Slot       int    `gorm:"primaryKey;autoIncrement:false" json:"-"`
-	ID         string `gorm:"size:36;uniqueIndex" json:"id"`
-	UserID     int    `gorm:"index:idx_content_audit_owner_time,priority:1" json:"-"`
-	CreatedAt  int64  `gorm:"index;index:idx_content_audit_owner_time,priority:2" json:"created_at"`
-	RequestID  string `gorm:"size:128" json:"request_id"`
-	TokenName  string `gorm:"size:255" json:"token_name"`
-	Model      string `gorm:"size:255" json:"model"`
-	Endpoint   string `gorm:"size:255" json:"endpoint"`
-	Action     string `gorm:"size:16" json:"action"`
-	MatchCount int    `json:"match_count"`
-	// JSON escaping and base64 may exceed MySQL's 64 KiB TEXT limit even
-	// for bounded snippets. GORM maps this size to MEDIUMTEXT there and TEXT
-	// on SQLite/PostgreSQL, without a dialect-specific schema declaration.
-	EncryptedDetails string `gorm:"size:262144" json:"-"`
-}
-
-const contentAuditDetailsDir = "records"
-
-// contentAuditDetailsPath is deterministic so the database only needs to
-// retain the searchable index. UUID validation also prevents a database value
-// from escaping the per-user storage directory.
-func contentAuditDetailsPath(userID int, id string) (string, error) {
-	if userID <= 0 || common.ContentAuditDir == "" {
-		return "", errors.New("content audit detail storage is not configured")
-	}
-	parsed, err := uuid.Parse(id)
-	if err != nil {
-		return "", errors.New("invalid content audit record id")
-	}
-	return filepath.Join(common.ContentAuditDir, contentAuditDetailsDir, strconv.Itoa(userID), parsed.String()+".enc"), nil
-}
-
-func writeContentAuditDetails(userID int, id, encrypted string) error {
-	path, err := contentAuditDetailsPath(userID, id)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	if existing, err := os.ReadFile(path); err == nil {
-		if string(existing) == encrypted {
-			return nil
-		}
-		return errors.New("content audit detail file already contains different data")
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(path), ".detail-*")
-	if err != nil {
-		return err
-	}
-	temporaryPath := temporary.Name()
-	cleanup := func() {
-		_ = temporary.Close()
-		_ = os.Remove(temporaryPath)
-	}
-	defer cleanup()
-	if err := temporary.Chmod(0600); err != nil {
-		return err
-	}
-	if _, err := io.WriteString(temporary, encrypted); err != nil {
-		return err
-	}
-	if err := temporary.Sync(); err != nil {
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(temporaryPath, path); err != nil {
-		// A concurrent startup migration may have created the same deterministic
-		// file. Accept it only when the ciphertext is identical.
-		if existing, readErr := os.ReadFile(path); readErr == nil && string(existing) == encrypted {
-			return nil
-		}
-		return err
-	}
-	return nil
-}
-
-func readContentAuditDetails(userID int, id string) (string, error) {
-	path, err := contentAuditDetailsPath(userID, id)
-	if err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
-func removeContentAuditDetails(userID int, id string) error {
-	path, err := contentAuditDetailsPath(userID, id)
-	if err != nil {
-		return err
-	}
-	err = os.Remove(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+	Slot         int    `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	ID           string `gorm:"size:36;uniqueIndex" json:"id"`
+	UserID       int    `gorm:"index:idx_content_audit_owner_time,priority:1" json:"-"`
+	CreatedAt    int64  `gorm:"index;index:idx_content_audit_owner_time,priority:2" json:"created_at"`
+	RequestID    string `gorm:"size:128" json:"request_id"`
+	TokenName    string `gorm:"size:255" json:"token_name"`
+	Model        string `gorm:"size:255" json:"model"`
+	Endpoint     string `gorm:"size:255" json:"endpoint"`
+	Action       string `gorm:"size:16" json:"action"`
+	MatchCount   int    `json:"match_count"`
+	DetailBlobID string `gorm:"size:36;index" json:"-"`
 }
 
 func GetContentAuditPolicy(ctx context.Context, userID int) (ContentAuditPolicy, error) {
@@ -223,13 +126,6 @@ func InsertContentAuditRecord(ctx context.Context, row ContentAuditRecord, detai
 	if err != nil {
 		return err
 	}
-	if err := writeContentAuditDetails(row.UserID, row.ID, encryptedDetails); err != nil {
-		return err
-	}
-	// The encrypted match payload lives in a private file so deleting a record
-	// releases its large storage allocation immediately. Keep the column for
-	// backwards-compatible reads and one-time migration of old rows.
-	row.EncryptedDetails = ""
 	// The sequence lock allocates a unique slot across instances. Slots are no
 	// longer wrapped or globally capped; retention cleanup is the only lifetime
 	// policy for audit records.
@@ -255,46 +151,35 @@ func InsertContentAuditRecord(ctx context.Context, row ContentAuditRecord, detai
 		if err := tx.Model(&ContentAuditSequence{}).Where("id = ?", 1).Update("next_slot", row.Slot).Error; err != nil {
 			return err
 		}
+		blob, err := CreateStoredBlob(tx, StoredBlobKindAuditDetails, "application/octet-stream", []byte(encryptedDetails))
+		if err != nil {
+			return err
+		}
+		row.DetailBlobID = blob.ID
+		// A legacy wrapped sequence may reuse an existing slot. Capture the
+		// previous payload reference so the upsert replaces it atomically and
+		// the old blob can be reclaimed after the row is updated.
+		var previous ContentAuditRecord
+		previousErr := tx.Select("detail_blob_id").Where("slot = ?", row.Slot).First(&previous).Error
+		if previousErr != nil && !errors.Is(previousErr, gorm.ErrRecordNotFound) {
+			return previousErr
+		}
 		// UpdateAll omits GORM creation timestamps on conflict. A reused slot
 		// must receive the new hit's time, otherwise a fresh hit can expire.
-		columns := []string{"id", "user_id", "created_at", "request_id", "token_name", "model", "endpoint", "action", "match_count", "encrypted_details"}
+		columns := []string{"id", "user_id", "created_at", "request_id", "token_name", "model", "endpoint", "action", "match_count", "detail_blob_id"}
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "slot"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&row).Error; err != nil {
 			return err
 		}
+		if previous.DetailBlobID != "" && previous.DetailBlobID != row.DetailBlobID {
+			if err := DeleteStoredBlobs(tx, []string{previous.DetailBlobID}); err != nil {
+				return err
+			}
+		}
 		return nil
 	}); err != nil {
-		_ = removeContentAuditDetails(row.UserID, row.ID)
 		return err
 	}
 	return nil
-}
-
-// MigrateContentAuditDetailsToFiles moves legacy encrypted payloads out of
-// the database without decrypting them. It is safe to retry after interruption
-// because each update is conditional on the original ciphertext.
-func MigrateContentAuditDetailsToFiles(ctx context.Context) error {
-	if DB == nil || common.ContentAuditDir == "" {
-		return nil
-	}
-	for {
-		var rows []ContentAuditRecord
-		if err := DB.WithContext(ctx).Where("encrypted_details <> ''").Order("slot ASC").Limit(100).Find(&rows).Error; err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		for _, row := range rows {
-			if err := writeContentAuditDetails(row.UserID, row.ID, row.EncryptedDetails); err != nil {
-				return err
-			}
-			if err := DB.WithContext(ctx).Model(&ContentAuditRecord{}).
-				Where("slot = ? AND encrypted_details = ?", row.Slot, row.EncryptedDetails).
-				Update("encrypted_details", "").Error; err != nil {
-				return err
-			}
-		}
-	}
 }
 
 type ContentAuditFilter struct {
@@ -305,119 +190,45 @@ type ContentAuditFilter struct {
 
 const contentAuditDeleteBatchSize = 256
 
-// deleteContentAuditRecordsByQuery removes index rows in bounded batches and
-// unlinks their detail files after each successful database delete. The
-// metadata stays searchable in SQL, while large match payloads never need to
-// be loaded into one unbounded slice during a bulk delete.
+// deleteContentAuditRecordsByQuery removes audit rows and their associated
+// database blobs in bounded batches. The metadata stays searchable in SQL,
+// while large match payloads never need to be loaded into one unbounded slice
+// during a bulk delete.
 func deleteContentAuditRecordsByQuery(ctx context.Context, query *gorm.DB) error {
-	var firstErr error
 	for {
 		var rows []ContentAuditRecord
 		if err := query.Session(&gorm.Session{}).
-			Select("slot, id, user_id").
+			Select("slot, id, user_id, detail_blob_id").
 			Order("slot ASC").Limit(contentAuditDeleteBatchSize).Find(&rows).Error; err != nil {
 			return err
 		}
 		if len(rows) == 0 {
-			return firstErr
+			return nil
 		}
 		slots := make([]int, len(rows))
 		for i := range rows {
 			slots[i] = rows[i].Slot
 		}
-		if err := DB.WithContext(ctx).Where("slot IN ?", slots).Delete(&ContentAuditRecord{}).Error; err != nil {
-			return err
-		}
+		blobIDs := make([]string, 0, len(rows))
 		for _, row := range rows {
-			if err := removeContentAuditDetails(row.UserID, row.ID); err != nil && firstErr == nil {
-				firstErr = err
+			if row.DetailBlobID != "" {
+				blobIDs = append(blobIDs, row.DetailBlobID)
 			}
 		}
-	}
-}
-
-// PruneOrphanContentAuditDetails repairs the only failure window that cannot
-// be handled by the row query: a process crash after the database row is
-// deleted but before its detail file is unlinked. It intentionally scans only
-// the private audit directory and removes temporary files from interrupted
-// atomic writes as well.
-func PruneOrphanContentAuditDetails(ctx context.Context) error {
-	root := filepath.Join(common.ContentAuditDir, contentAuditDetailsDir)
-	users, err := os.ReadDir(root)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var firstErr error
-	for _, userEntry := range users {
-		if !userEntry.IsDir() {
-			continue
-		}
-		userID, err := strconv.Atoi(userEntry.Name())
-		if err != nil || userID <= 0 {
-			continue
-		}
-		entries, err := os.ReadDir(filepath.Join(root, userEntry.Name()))
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		ids := make([]string, 0, len(entries))
-		paths := make(map[string]string, len(entries))
-		for _, entry := range entries {
-			path := filepath.Join(root, userEntry.Name(), entry.Name())
-			if entry.IsDir() {
-				continue
-			}
-			if strings.HasPrefix(entry.Name(), ".detail-") {
-				if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) && firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-			if filepath.Ext(entry.Name()) != ".enc" {
-				continue
-			}
-			id := strings.TrimSuffix(entry.Name(), ".enc")
-			if _, err := uuid.Parse(id); err != nil {
-				continue
-			}
-			ids = append(ids, id)
-			paths[id] = path
-		}
-		for start := 0; start < len(ids); start += contentAuditDeleteBatchSize {
-			end := start + contentAuditDeleteBatchSize
-			if end > len(ids) {
-				end = len(ids)
-			}
-			var existing []string
-			if err := DB.WithContext(ctx).Model(&ContentAuditRecord{}).Where("user_id = ? AND id IN ?", userID, ids[start:end]).Pluck("id", &existing).Error; err != nil {
+		if err := DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("slot IN ?", slots).Delete(&ContentAuditRecord{}).Error; err != nil {
 				return err
 			}
-			keep := make(map[string]struct{}, len(existing))
-			for _, id := range existing {
-				keep[id] = struct{}{}
-			}
-			for _, id := range ids[start:end] {
-				if _, ok := keep[id]; ok {
-					continue
-				}
-				if err := os.Remove(paths[id]); err != nil && !errors.Is(err, os.ErrNotExist) && firstErr == nil {
-					firstErr = err
-				}
-			}
+			return DeleteStoredBlobs(tx, blobIDs)
+		}); err != nil {
+			return err
 		}
 	}
-	return firstErr
 }
 
 func ListContentAuditRecords(ctx context.Context, userID int, filter ContentAuditFilter) ([]ContentAuditRecord, int64, error) {
 	rows := []ContentAuditRecord{}
-	tx := DB.WithContext(ctx).Model(&ContentAuditRecord{}).Omit("encrypted_details").Where("user_id = ? AND created_at >= ?", userID, time.Now().Add(-time.Duration(common.GetContentAuditSettings().RetentionDays)*24*time.Hour).Unix())
+	tx := DB.WithContext(ctx).Model(&ContentAuditRecord{}).Where("user_id = ? AND created_at >= ?", userID, time.Now().Add(-time.Duration(common.GetContentAuditSettings().RetentionDays)*24*time.Hour).Unix())
 	if filter.Start > 0 {
 		tx = tx.Where("created_at >= ?", filter.Start)
 	}
@@ -446,15 +257,17 @@ func GetContentAuditDetails(ctx context.Context, userID int, id string) (content
 	if err := DB.WithContext(ctx).Where("id = ? AND user_id = ? AND created_at >= ?", id, userID, cutoff).First(&row).Error; err != nil {
 		return result, err
 	}
-	encryptedDetails := row.EncryptedDetails
-	var err error
-	if encryptedDetails == "" {
-		encryptedDetails, err = readContentAuditDetails(userID, row.ID)
-		if err != nil {
-			return result, err
-		}
+	if row.DetailBlobID == "" {
+		return result, errors.New("content audit detail is unavailable")
 	}
-	data, err := common.OpenContentAudit(encryptedDetails, fmt.Sprintf("hits:%d:%s", userID, id))
+	blob, err := GetStoredBlob(DB.WithContext(ctx), row.DetailBlobID)
+	if err != nil || blob.Kind != StoredBlobKindAuditDetails || blob.MimeType != "application/octet-stream" || blob.Size <= 0 || int64(len(blob.Data)) != blob.Size {
+		if err == nil {
+			err = errors.New("content audit detail blob is invalid")
+		}
+		return result, err
+	}
+	data, err := common.OpenContentAudit(string(blob.Data), fmt.Sprintf("hits:%d:%s", userID, id))
 	if err != nil {
 		return result, err
 	}

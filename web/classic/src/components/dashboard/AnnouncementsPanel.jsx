@@ -21,10 +21,7 @@ import React from 'react';
 import { Card, Tag, Timeline, Empty } from '@douyinfe/semi-ui';
 import { Bell } from 'lucide-react';
 import { marked } from 'marked';
-import {
-  IllustrationConstruction,
-  IllustrationConstructionDark,
-} from '@douyinfe/semi-illustrations';
+import EmptyStateIllustration from '../common/ui/EmptyStateIllustration';
 import ScrollableContainer from '../common/ui/ScrollableContainer';
 import SafeHtml from '../common/SafeHtml';
 
@@ -38,7 +35,7 @@ const AnnouncementsPanel = ({
   return (
     <Card
       {...CARD_PROPS}
-      className='shadow-sm !rounded-2xl lg:col-span-2'
+      className='classic-dashboard-panel lg:col-span-2'
       title={
         <div className='flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 w-full'>
           <div className='flex items-center gap-2'>
@@ -106,9 +103,9 @@ const AnnouncementsPanel = ({
         ) : (
           <div className='flex justify-center items-center py-8'>
             <Empty
-              image={<IllustrationConstruction style={ILLUSTRATION_SIZE} />}
+              image={<EmptyStateIllustration style={ILLUSTRATION_SIZE} />}
               darkModeImage={
-                <IllustrationConstructionDark style={ILLUSTRATION_SIZE} />
+                <EmptyStateIllustration style={ILLUSTRATION_SIZE} />
               }
               title={t('暂无系统公告')}
               description={t('请联系管理员在系统设置中配置公告信息')}

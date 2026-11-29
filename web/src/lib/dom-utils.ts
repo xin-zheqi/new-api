@@ -16,19 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { DEFAULT_LOGO } from './constants'
+
 export function applyFaviconToDom(url: string) {
-  if (typeof document === 'undefined' || !url) return
+  if (typeof document === 'undefined') return
+  let next: string
   try {
-    const next = new URL(url, window.location.href).href
-    const existing =
-      document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
-    if (existing.length === 1 && existing[0].href === next) return
-    const link = document.createElement('link')
-    link.rel = 'icon'
-    link.href = url
-    existing.forEach((l) => l.remove())
-    document.head.appendChild(link)
+    next = new URL(url.trim() || DEFAULT_LOGO, window.location.href).href
   } catch {
-    // Ignore malformed URLs
+    // Fall back to the bundled icon if a configured URL is malformed.
+    next = new URL(DEFAULT_LOGO, window.location.href).href
   }
+  const existing =
+    document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
+  if (existing.length === 1 && existing[0].href === next) return
+  const link = document.createElement('link')
+  link.rel = 'icon'
+  link.href = next
+  existing.forEach((item) => item.remove())
+  document.head.appendChild(link)
 }

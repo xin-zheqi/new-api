@@ -110,9 +110,10 @@ func redisFixedWindowTake(ctx context.Context, key string, maxRequestNum int, du
 }
 
 func redisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark string) {
+	clientIP := common.GetClientIP(c)
 	allowed, _, ttlSeconds, err := redisFixedWindowTake(
 		c.Request.Context(),
-		redisIPRateLimitKey(mark, c.ClientIP()),
+		redisIPRateLimitKey(mark, clientIP),
 		maxRequestNum,
 		duration,
 	)

@@ -10,6 +10,7 @@ build
 *.db-journal
 logs
 web/dist
+web/dist-backup-panel
 web/node_modules
 .env
 one-api

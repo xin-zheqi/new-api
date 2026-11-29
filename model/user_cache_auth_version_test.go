@@ -1,7 +1,12 @@
 package model
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
+	"math/big"
+	"os"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -84,6 +89,139 @@ func TestPendingUserAuthFenceRejectsStaleCacheWrite(t *testing.T) {
 
 	assert.ErrorIs(t, err, ErrUserAuthCachePending)
 	assert.False(t, server.Exists(getUserCacheKey(userID)))
+}
+
+func TestUserCachePipelineReturnsCompleteSanitizedUser(t *testing.T) {
+	useUserCacheMiniRedis(t)
+	const userID = 4203
+	require.NoError(t, writeUserCache(&UserBase{
+		Id: userID, Group: "pro", Email: "cache@example.test", Quota: 73,
+		Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Username: "cached-user",
+		Setting: "{\"language\":\"en\",\"webhook_url\":\"https://secret.example.test/hook\"}", AuthVersion: 4,
+	}, true))
+
+	cached, err := cacheGetUserBase(userID)
+	require.NoError(t, err)
+	assert.Equal(t, userID, cached.Id)
+	assert.Equal(t, "pro", cached.Group)
+	assert.Equal(t, "cache@example.test", cached.Email)
+	assert.Equal(t, 73, cached.Quota)
+	assert.Equal(t, common.UserStatusEnabled, cached.Status)
+	assert.Equal(t, common.RoleCommonUser, cached.Role)
+	assert.Equal(t, "cached-user", cached.Username)
+	assert.EqualValues(t, 4, cached.AuthVersion)
+	assert.Equal(t, "en", cached.GetSetting().Language)
+	assert.NotContains(t, cached.Setting, "secret.example.test")
+}
+
+func TestUserCachePipelineFallsBackToDatabase(t *testing.T) {
+	for _, state := range []string{"missing", "malformed_hash", "wrong_type", "stale_schema", "command_error", "closed_client"} {
+		t.Run(state, func(t *testing.T) {
+			truncateTables(t)
+			server := useUserCacheMiniRedis(t)
+			user := User{
+				Username: "pipeline-fallback-" + state, Password: "unused-password-hash",
+				Role: common.RoleCommonUser, Status: common.UserStatusDisabled,
+				Group: "database-group", Quota: 57, AuthVersion: 3,
+			}
+			require.NoError(t, DB.Create(&user).Error)
+			if state != "missing" {
+				require.NoError(t, populateUserCache(user))
+			}
+			switch state {
+			case "malformed_hash":
+				server.HSet(getUserCacheKey(user.Id), "Id", "invalid-user-id")
+			case "wrong_type":
+				server.Del(getUserCacheKey(user.Id))
+				server.Set(getUserCacheKey(user.Id), "not-a-hash")
+			case "stale_schema":
+				server.HSet(getUserCacheKey(user.Id), "CacheSchema", "0")
+			case "command_error":
+				server.SetError("ERR local Redis fixture unavailable")
+			case "closed_client":
+				require.NoError(t, common.RDB.Close())
+			}
+
+			cached, err := GetUserCache(user.Id)
+			require.NoError(t, err)
+			require.NotNil(t, cached)
+			assert.Equal(t, user.Id, cached.Id)
+			assert.Equal(t, user.Username, cached.Username)
+			assert.Equal(t, user.Group, cached.Group)
+			assert.Equal(t, user.Quota, cached.Quota)
+			assert.Equal(t, common.UserStatusDisabled, cached.Status)
+			assert.Equal(t, user.AuthVersion, cached.AuthVersion)
+		})
+	}
+}
+
+func TestUserCachePipelineRejectsNewerAndMalformedAuthFences(t *testing.T) {
+	server := useUserCacheMiniRedis(t)
+	const userID = 4204
+	require.NoError(t, writeUserCache(&UserBase{
+		Id: userID, Group: "default", AuthVersion: 1,
+	}, true))
+	require.NoError(t, SetUserAuthVersionFence(userID, 2))
+
+	_, err := cacheGetUserBase(userID)
+	assert.ErrorIs(t, err, ErrUserAuthCachePending)
+
+	server.Set(getUserAuthFenceKey(userID), "invalid-version")
+	_, err = cacheGetUserBase(userID)
+	assert.Error(t, err)
+}
+
+func TestUserCachePipelineWithRealRedis(t *testing.T) {
+	addr := os.Getenv("TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("TEST_REDIS_ADDR not configured")
+	}
+	if strconv.IntSize < 64 {
+		t.Skip("isolated high-range test user IDs require 64-bit integers")
+	}
+	client := redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1})
+	oldEnabled, oldRDB := common.RedisEnabled, common.RDB
+	common.RedisEnabled, common.RDB = true, client
+	t.Cleanup(func() {
+		assert.NoError(t, client.Close())
+		common.RedisEnabled, common.RDB = oldEnabled, oldRDB
+	})
+	require.NoError(t, client.Ping(t.Context()).Err())
+	// Avoid ordinary application IDs and never delete keys that existed
+	// before this test, even if a shared Redis address was supplied by mistake.
+	randomID, err := rand.Int(rand.Reader, big.NewInt(1<<52))
+	require.NoError(t, err)
+	userID := int(randomID.Int64() | 1<<52)
+	keys := []string{getUserCacheKey(userID), getUserAuthFenceKey(userID), getUserAuthVersionKey(userID)}
+	existing, err := client.Exists(t.Context(), keys...).Result()
+	require.NoError(t, err)
+	require.Zero(t, existing, "refusing to touch existing Redis keys")
+	t.Cleanup(func() {
+		assert.NoError(t, client.Del(context.Background(), keys...).Err())
+	})
+	user := &UserBase{
+		Id: userID, Group: "pro", Username: "real-redis-user", Email: "cache@example.test",
+		Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Quota: 73, AuthVersion: 4,
+	}
+	require.NoError(t, writeUserCache(user, true))
+	cached, err := cacheGetUserBase(userID)
+	require.NoError(t, err)
+	assert.Equal(t, user, cached)
+
+	require.NoError(t, SetUserAuthVersionFence(userID, 5))
+	_, err = cacheGetUserBase(userID)
+	assert.ErrorIs(t, err, ErrUserAuthCachePending)
+	require.NoError(t, publishCommittedUserAuthVersion(userID, 5))
+	_, err = cacheGetUserBase(userID)
+	assert.ErrorIs(t, err, ErrUserAuthCachePending)
+	assert.ErrorIs(t, writeUserCache(user, true), ErrUserAuthCachePending)
+
+	user.AuthVersion = 5
+	user.Status = common.UserStatusDisabled
+	require.NoError(t, writeUserCache(user, true))
+	cached, err = cacheGetUserBase(userID)
+	require.NoError(t, err)
+	assert.Equal(t, user, cached)
 }
 
 func TestUserAuthFieldUpdateRejectsVersionMismatch(t *testing.T) {

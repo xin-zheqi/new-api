@@ -61,6 +61,20 @@ function renderStructuredLogContent(other, fallback, t) {
   return fallback;
 }
 
+// Both a manual refresh and a list query use the same captured scope. Catch
+// rejection here because a concurrent list request may still be unresolved.
+async function fetchLogStatistics(path, query) {
+  const params = new URLSearchParams(query);
+  params.delete('p');
+  params.delete('page_size');
+  try {
+    const { data } = await API.get(path + 'stat?' + params);
+    return { response: data };
+  } catch (error) {
+    return { error };
+  }
+}
+
 export const useLogsData = () => {
   const { t } = useTranslation();
 
@@ -109,7 +123,10 @@ export const useLogsData = () => {
   // Statistics state
   const [stat, setStat] = useState({
     quota: 0,
+    count: 0,
     token: 0,
+    rpm: 0,
+    tpm: 0,
   });
 
   // Form state
@@ -284,67 +301,38 @@ export const useLogsData = () => {
     };
   };
 
-  // Statistics functions
-  const getLogSelfStat = async () => {
-    const {
-      token_name,
-      model_name,
-      start_timestamp,
-      end_timestamp,
-      group,
-      logType: formLogType,
-    } = getFormValues();
-    const currentLogType = formLogType !== undefined ? formLogType : logType;
-    let localStartTimestamp = Date.parse(start_timestamp) / 1000;
-    let localEndTimestamp = Date.parse(end_timestamp) / 1000;
-    let url = `/api/log/self/stat?type=${currentLogType}&token_name=${token_name}&model_name=${model_name}&start_timestamp=${localStartTimestamp}&end_timestamp=${localEndTimestamp}&group=${group}`;
-    url = encodeURI(url);
-    let res = await API.get(url);
-    const { success, message, data } = res.data;
-    if (success) {
-      setStat(data);
-    } else {
-      showError(message);
-    }
-  };
-
-  const getLogStat = async () => {
-    const {
-      username,
-      token_name,
-      model_name,
-      start_timestamp,
-      end_timestamp,
-      channel,
-      group,
-      logType: formLogType,
-    } = getFormValues();
-    const currentLogType = formLogType !== undefined ? formLogType : logType;
-    let localStartTimestamp = Date.parse(start_timestamp) / 1000;
-    let localEndTimestamp = Date.parse(end_timestamp) / 1000;
-    let url = `/api/log/stat?type=${currentLogType}&username=${username}&token_name=${token_name}&model_name=${model_name}&start_timestamp=${localStartTimestamp}&end_timestamp=${localEndTimestamp}&channel=${channel}&group=${group}`;
-    url = encodeURI(url);
-    let res = await API.get(url);
-    const { success, message, data } = res.data;
-    if (success) {
-      setStat(data);
-    } else {
-      showError(message);
-    }
-  };
-
+  // Statistics, pagination and export all use the last successfully applied
+  // list query. Editing a collapsed field alone must not change that scope.
+  const listSequence = useRef(0);
+  const statisticsSequence = useRef(0);
   const handleEyeClick = async () => {
-    if (loadingStat) {
-      return;
-    }
+    const applied = appliedLogQuery.current;
+    if (!applied) return;
+    const sequence = ++statisticsSequence.current;
     setLoadingStat(true);
-    if (isAdminUser) {
-      await getLogStat();
-    } else {
-      await getLogSelfStat();
+    setShowStat(false);
+    setStat(null);
+    try {
+      const { response, error } = await fetchLogStatistics(
+        applied.path,
+        applied.params,
+      );
+      if (sequence !== statisticsSequence.current) return;
+      if (error) {
+        showError(error.message);
+        return;
+      }
+      if (response.success) {
+        setStat(response.data);
+        setShowStat(true);
+      } else {
+        showError(response.message);
+      }
+    } catch (error) {
+      if (sequence === statisticsSequence.current) showError(error.message);
+    } finally {
+      if (sequence === statisticsSequence.current) setLoadingStat(false);
     }
-    setShowStat(true);
-    setLoadingStat(false);
   };
 
   // User info function
@@ -940,10 +928,15 @@ export const useLogsData = () => {
   };
 
   // Load logs function
-  const loadLogs = async (startIdx, pageSize, customLogType = null) => {
+  const loadLogs = async (
+    startIdx,
+    pageSize,
+    customLogType = null,
+    appliedParams = null,
+  ) => {
+    const sequence = ++listSequence.current;
     setLoading(true);
 
-    let url = '';
     const {
       username,
       token_name,
@@ -956,61 +949,98 @@ export const useLogsData = () => {
       logType: formLogType,
     } = getFormValues();
 
-    const currentLogType =
-      customLogType !== null
-        ? customLogType
-        : formLogType !== undefined
-          ? formLogType
-          : logType;
+    const currentLogType = customLogType ?? formLogType ?? logType;
 
-    let localStartTimestamp = Date.parse(start_timestamp) / 1000;
-    let localEndTimestamp = Date.parse(end_timestamp) / 1000;
+    const localStartTimestamp = Date.parse(start_timestamp) / 1000;
+    const localEndTimestamp = Date.parse(end_timestamp) / 1000;
+    let params = new URLSearchParams({
+      p: String(startIdx),
+      page_size: String(pageSize),
+      type: String(currentLogType),
+      token_name,
+      model_name,
+      start_timestamp: String(localStartTimestamp),
+      end_timestamp: String(localEndTimestamp),
+      group,
+      request_id,
+    });
     if (isAdminUser) {
-      url = `/api/log/?p=${startIdx}&page_size=${pageSize}&type=${currentLogType}&username=${username}&token_name=${token_name}&model_name=${model_name}&start_timestamp=${localStartTimestamp}&end_timestamp=${localEndTimestamp}&channel=${channel}&group=${group}&request_id=${request_id}`;
-    } else {
-      url = `/api/log/self/?p=${startIdx}&page_size=${pageSize}&type=${currentLogType}&token_name=${token_name}&model_name=${model_name}&start_timestamp=${localStartTimestamp}&end_timestamp=${localEndTimestamp}&group=${group}&request_id=${request_id}`;
+      params.set('username', username);
+      params.set('channel', channel);
     }
-    url = encodeURI(url);
-    const res = await API.get(url);
-    const { success, message, data } = res.data;
-    if (success) {
-      const newPageData = data.items;
-      appliedLogQuery.current = {
-        path: isAdminUser ? '/api/log/' : '/api/log/self/',
-        params: new URLSearchParams(url.slice(url.indexOf('?') + 1)),
-      };
+    const path = isAdminUser ? '/api/log/' : '/api/log/self/';
+    if (appliedParams) {
+      // Page and page-size changes keep the displayed query, not its draft.
+      params = new URLSearchParams(appliedParams);
+      params.set('p', String(startIdx));
+      params.set('page_size', String(pageSize));
+    }
+    const url = path + '?' + params;
+    // Start independent reads together, but apply totals only after this exact
+    // list scope succeeds. Page changes reuse the pending/current aggregate.
+    const statSequence = appliedParams ? null : ++statisticsSequence.current;
+    const statistics = appliedParams ? null : fetchLogStatistics(path, params);
+    if (!appliedParams) setLoadingStat(false);
+    try {
+      const res = await API.get(url);
+      if (sequence !== listSequence.current) return;
+      const { success, message, data } = res.data;
+      if (!success) {
+        if (!appliedLogQuery.current) setStat(null);
+        showError(message);
+        return;
+      }
+      appliedLogQuery.current = { path, params };
       setActivePage(data.page);
       setPageSize(data.page_size);
       setLogCount(data.total);
-
-      setLogsFormat(newPageData);
-    } else {
-      showError(message);
+      setLogsFormat(data.items);
+      setLoading(false);
+      if (!appliedParams) {
+        setShowStat(false);
+        setStat(null);
+        if (statSequence !== statisticsSequence.current) {
+          // A manual refresh of the former scope cannot complete after this
+          // new list has committed, even if it started more recently.
+          statisticsSequence.current += 1;
+          setLoadingStat(false);
+          return;
+        }
+        setLoadingStat(true);
+        const { response, error } = await statistics;
+        if (statSequence !== statisticsSequence.current) return;
+        if (error) {
+          showError(error.message);
+        } else if (response.success) {
+          setStat(response.data);
+          setShowStat(true);
+        } else {
+          showError(response.message);
+        }
+      }
+    } catch (error) {
+      if (sequence === listSequence.current) {
+        if (!appliedLogQuery.current) setStat(null);
+        showError(error.message);
+      }
+    } finally {
+      if (sequence === listSequence.current) setLoading(false);
+      if (statSequence === statisticsSequence.current) setLoadingStat(false);
     }
-    setLoading(false);
   };
 
   // Page handlers
   const handlePageChange = (page) => {
-    setActivePage(page);
-    loadLogs(page, pageSize).then((r) => {});
+    loadLogs(page, pageSize, null, appliedLogQuery.current?.params);
   };
 
   const handlePageSizeChange = async (size) => {
     localStorage.setItem('page-size', size + '');
-    setPageSize(size);
-    setActivePage(1);
-    loadLogs(activePage, size)
-      .then()
-      .catch((reason) => {
-        showError(reason);
-      });
+    await loadLogs(1, size, null, appliedLogQuery.current?.params);
   };
 
   // Refresh function
   const refresh = async () => {
-    setActivePage(1);
-    handleEyeClick();
     await loadLogs(1, pageSize);
   };
 
@@ -1036,12 +1066,13 @@ export const useLogsData = () => {
       });
   }, []);
 
-  // Initialize statistics when formApi is available
-  useEffect(() => {
-    if (formApi) {
-      handleEyeClick();
-    }
-  }, [formApi]);
+  useEffect(
+    () => () => {
+      listSequence.current += 1;
+      statisticsSequence.current += 1;
+    },
+    [],
+  );
 
   // Check if any record has expandable content
   const hasExpandableRows = () => {

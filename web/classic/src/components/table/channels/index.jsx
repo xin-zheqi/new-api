@@ -18,8 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React from 'react';
-import { Banner } from '@douyinfe/semi-ui';
+import { Banner, Button } from '@douyinfe/semi-ui';
 import { IconAlertTriangle } from '@douyinfe/semi-icons';
+import { Plus } from 'lucide-react';
 import CardPro from '../../common/ui/CardPro';
 import ChannelPriorityOrder from './ChannelPriorityOrder';
 import ChannelsTable from './ChannelsTable';
@@ -36,13 +37,17 @@ import EditTagModal from './modals/EditTagModal';
 import MultiKeyManageModal from './modals/MultiKeyManageModal';
 import ChannelUpstreamUpdateModal from './modals/ChannelUpstreamUpdateModal';
 import { createCardProPagination } from '../../../helpers/utils';
+import '../../../styles/enterprise-channels.css';
 
 const ChannelsPage = () => {
   const channelsData = useChannelsData();
   const isMobile = useIsMobile();
 
   return (
-    <>
+    <section
+      className='classic-channel-page'
+      aria-labelledby='channel-page-title'
+    >
       {/* Modals */}
       <ColumnSelectorModal {...channelsData} />
       <EditTagModal
@@ -75,7 +80,27 @@ const ChannelsPage = () => {
         onCancel={channelsData.closeUpstreamUpdateModal}
       />
 
-      {/* Main Content */}
+      <header className='classic-channel-page-header'>
+        <h1 id='channel-page-title'>{channelsData.t('渠道管理')}</h1>
+        <div className='classic-channel-primary-actions'>
+          <ChannelPriorityOrder
+            channels={channelsData.channels}
+            refresh={channelsData.refresh}
+          />
+          <Button
+            type='primary'
+            theme='solid'
+            icon={<Plus size={16} aria-hidden='true' />}
+            onClick={() => {
+              channelsData.setEditingChannel({ id: undefined });
+              channelsData.setShowEdit(true);
+            }}
+          >
+            {channelsData.t('添加渠道')}
+          </Button>
+        </div>
+      </header>
+
       {channelsData.globalPassThroughEnabled ? (
         <Banner
           type='warning'
@@ -93,18 +118,16 @@ const ChannelsPage = () => {
         />
       ) : null}
       <CardPro
+        className='classic-channel-panel'
         type='type3'
+        collapseMobileActions={false}
         tabsArea={<ChannelsTabs {...channelsData} />}
         actionsArea={
-          <div className='space-y-2'>
-            <ChannelPriorityOrder
-              channels={channelsData.channels}
-              refresh={channelsData.refresh}
-            />
+          <div className='classic-channel-toolbar'>
+            <ChannelsFilters {...channelsData} />
             <ChannelsActions {...channelsData} />
           </div>
         }
-        searchArea={<ChannelsFilters {...channelsData} />}
         paginationArea={createCardProPagination({
           currentPage: channelsData.activePage,
           pageSize: channelsData.pageSize,
@@ -118,7 +141,7 @@ const ChannelsPage = () => {
       >
         <ChannelsTable {...channelsData} />
       </CardPro>
-    </>
+    </section>
   );
 };
 

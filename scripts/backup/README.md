@@ -1,6 +1,6 @@
 # New API 独立备份容器
 
-备份服务与 New API、PostgreSQL、Redis 放在同一个 Compose 项目中，通过 `backup` profile 按需启用。它直接连接 PostgreSQL，以只读挂载读取应用文件，用 Restic 在本地加密后经 rclone 上传 S3 兼容对象存储，支持 MinIO 和阿里云 OSS。它不需要 Docker socket，也不会停止应用、导入数据库或修改源文件。
+备份服务与 New API、PostgreSQL、Redis 放在同一个 Compose 项目中，通过 `backup` profile 按需启用。它直接连接数据库，以只读挂载读取本节点日志，用 Restic 在本地加密后经 rclone 上传 S3 兼容对象存储，支持 MinIO 和阿里云 OSS。它不需要 Docker socket，也不会停止应用、导入数据库或修改源文件。
 
 这里的命令是部署示例。应先在隔离环境完成备份和恢复演练，再启用生产任务；不要直接把示例中的占位配置用于生产。
 
@@ -9,9 +9,10 @@
 | 内容 | 默认来源 | 用途 |
 | --- | --- | --- |
 | PostgreSQL 数据库 | `postgres:5432/new-api` | 用户、令牌、渠道、额度、配置、数据库内的使用日志等 |
-| 应用文件 | `./data` → `/source/data` | 审计详情、附件、发票等实际存在的持久文件 |
-| 程序日志 | `./logs` → `/source/logs` | 文件形式的运行日志，与数据库中的使用日志不同 |
+| 数据库导出 | PostgreSQL `pg_dump` | 用户、令牌、渠道、额度、配置、数据库内的使用日志和 Blob 内容 |
+| 本节点程序日志 | `./logs` → `/source/logs` | 故障排查、上游错误、安全审计；按节点单独保存 |
 | 部署配置 | `docker-compose.yml` → `/source/config` | 恢复数据库账号、原应用密钥及部署方式；外部配置需另加只读挂载 |
+| `./data` | 默认不采集 | PostgreSQL 主从中业务持久数据已在数据库；SQLite 或确有外部文件时显式启用。当前 runner 尚未实现 MySQL 导出 |
 
 额外的 Compose override、外部密钥文件、Nginx 配置、独立审计目录，应在 `backup.volumes` 中添加只读挂载到 `/source/config` 或 `/source` 的其他子目录。备份只包含实际挂载的文件，不会自动发现宿主机其他目录。
 
@@ -28,17 +29,35 @@
 
 默认不备份 Redis。作为可重建缓存时通常无需恢复；如果你另外在 Redis 中保存了不可重建的数据，需要单独设计并验证 Redis 原生备份。不要把运行中的 PostgreSQL 数据卷直接打包作为在线数据库备份。
 
+## 单机和主从部署的备份角色
+
+数据库是恢复业务状态的主来源。单机部署只运行一个 `database-and-logs` 备份节点；它导出数据库并保存本机日志。主从部署只让数据库写节点运行 `database-and-logs`，从节点使用 `logs-only`，这样不会对同一个数据库重复导出或产生相互竞争的恢复点，但每台服务器的日志仍会被保存。
+
+所有节点连接同一个 Restic 仓库时，`BACKUP_HOST` 表示整个部署，必须保持一致；`BACKUP_NODE_ID` 表示备份创建节点，必须在每台服务器上唯一且稳定，例如 `primary-1`、`replica-1`。新数据和日志快照都携带 `new-api:node:<节点>` 来源标签；日志仍携带 `new-api:logs-node:<节点>` 用于恢复校验，两种节点标签必须一致。面板和命令行可以按节点筛选。历史日志继续读取原有节点标签；历史数据快照未记录来源标签时显示“未记录节点”，不会根据当前服务器配置猜测，也不会为显示节点额外下载 manifest。每台节点只挂载自己的 `./logs`，不会跨服务器读取日志。数据备份的创建节点只表示来源，不限制同一部署中的数据库恢复。
+
+备份角色由 `BACKUP_MODE` 选择：
+
+| 模式 | 数据库 | 本机 logs | 适用场景 |
+| --- | --- | --- | --- |
+| `database-and-logs` | 备份 | 备份 | 单机，或主从中的写节点 |
+| `database-only` | 备份 | 不备份 | 日志已经由独立采集系统保存 |
+| `logs-only` | 不连接 | 备份 | 主从中的只读节点 |
+
+`BACKUP_INCLUDE_DATA` 默认是 `false`。Blob 改造后的 PostgreSQL 部署不需要把 `data` 目录再上传；配置文件仍保留，因为它包含恢复时需要核对的数据库地址、应用密钥和备份参数。当前 runner 只实现 PostgreSQL 的导出，MySQL 需要单独加入并验证 `mariadb-dump`/`mysqldump` 流程后才能纳入这套方案。SQLite 的 `one-api.db` 仍是文件数据库，当前部署应单独保留 `data` 挂载并设为 `BACKUP_INCLUDE_DATA=true`，直到使用经过验证的 SQLite 在线导出方式。
+
 `pg_dump` 对单个数据库提供一致性快照。不同数据库、数据库与文件之间没有同一事务快照，manifest 会标记 `online-uncoordinated` 并记录采集时间。在线备份不等于严格时间点恢复，也不保证最后一条请求都已包含；最终迁移或要求数据库与附件严格一致时，需要协调停写。需要更小的数据丢失窗口时，应另行配置 PostgreSQL WAL 归档/PITR。
+
+数据库导出使用 PostgreSQL 的 custom 格式，并在进入 Restic 前压缩：`BACKUP_DB_COMPRESSION` 可设为 `0` 到 `9`，默认和示例为 `9`，优先节省对象存储空间。Restic 还会按数据块去重并加密，所以同一数据库在连续快照中未变化的块不会重复上传；压缩级别越高，导出 CPU 时间通常越长。恢复时使用匹配 PostgreSQL 主版本的 `pg_restore`，它会自动读取 custom 格式和压缩内容。
 
 ## 程序日志永久历史
 
-当前 `20261117-independent-logs` 版本每轮先把 `/source/logs` 保存为独立的原生 Restic 日志快照，再导出数据库并保存普通应用快照。日志快照不参与普通保留清理，默认永久保存；数据库中的使用日志仍属于数据库导出，遵循普通应用快照策略。
+每轮先把 `/source/logs` 保存为独立的原生 Restic 日志快照，再导出数据库并保存普通应用快照。日志快照不参与普通保留清理，默认永久保存；数据库中的使用日志仍属于数据库导出，遵循普通应用快照策略。
 
 每个日志快照记录当轮可读取的完整文件目录视图，但对象存储保存的是加密、去重后的 Restic 数据块，不是每轮重复上传一份完整日志文件。首次读取并上传全部新内容；后续追加通常只新增变化的数据块和少量元数据。变化的文件仍可能需要完整读取以计算数据块，未变化文件可复用父快照结果，因此“增量上传”不等于只读取追加字节。
 
 追加、轮转、重命名、截断、同名重建、删除，以及源目录清空或消失，都不会删除已经采集的历史。恢复某个日志快照得到的是该轮的文件名与内容，不会把不同轮次的同名文件拼接在一起。空目录也有日志快照；目录不存在时记录 `logs_missing`，不会伪造一份空归档。读取无权限等错误会让任务失败，不能作为“没有日志”忽略。
 
-普通应用快照不包含程序日志；格式 `2` 的 `manifest.json` 仅记录当轮日志快照 ID、源路径和采集时间，供查询对照。`restore-files` 只恢复数据库导出、`data` 和配置，不读取日志快照，也不会生成 `source/logs`。程序日志始终通过 `restore-logs` 单独选择时间与 ID 恢复，不依赖某个普通应用快照仍然存在。日志归档完成后即使数据库导出失败，已成功的日志快照仍保留，但整轮任务仍是失败，不会显示为完整备份成功。
+普通应用快照不包含程序日志；`manifest.json` 仅记录当轮日志快照 ID、节点和采集时间，供查询对照。`restore-files` 只恢复数据库导出、配置，以及明确设置 `BACKUP_INCLUDE_DATA=true` 时的外部文件，不读取日志快照，也不会生成 `source/logs`。程序日志始终通过 `restore-logs` 单独选择时间、节点与 ID 恢复，不依赖某个普通应用快照仍然存在。日志归档完成后即使数据库导出失败，已成功的日志快照仍保留，但整轮任务仍是失败，不会显示为完整备份成功。
 
 按时间查看日志恢复点：
 
@@ -51,7 +70,9 @@ docker compose --profile backup run --rm --no-deps \
   backup restore-logs REPLACE_WITH_LOG_SNAPSHOT_ID /restore/logs-001
 ```
 
-`snapshots` 只列出当前应用角色的恢复点，`log-snapshots` 只列出独立日志快照，返回包含时间与 ID 的 JSON 列表。按所需时间选择明确日志 ID；`restore-logs` 默认恢复至宿主机 `restore-test/logs-001/source/logs`，不会恢复数据库或 `data`。目标子目录必须尚不存在，ID 至少 8 位十六进制；迁移过源路径时保留原路径层级。两种恢复入口不能混用快照角色。独立恢复模板的等价命令见 [恢复说明](examples/RECOVERY.md)。
+`snapshots` 只列出当前应用角色的恢复点，`log-snapshots` 只列出独立日志快照，返回包含时间、节点与 ID 的 JSON 列表。按所需时间和节点选择明确日志 ID；也可以使用 `find-snapshots --kind logs --node replica-1` 筛选。`restore-logs` 默认恢复至宿主机 `restore-test/logs-001/source/logs`，不会恢复数据库或 `data`。目标子目录必须尚不存在，ID 至少 8 位十六进制；迁移过源路径时保留原路径层级。两种恢复入口不能混用快照角色。独立恢复模板的等价命令见 [恢复说明](examples/RECOVERY.md)。
+
+`restore-logs` 默认使用本机 `BACKUP_NODE_ID`，并且必须与快照中的 `new-api:logs-node:<节点>` 完全一致；缺少节点标签或选错节点会在读取快照元数据后、下载备份数据块前拒绝。只有确实需要跨节点导出日志时才附加 `--node 原节点ID`，该参数必须与快照节点一致，且仍受仓库、`BACKUP_HOST`、`BACKUP_TAG` 和角色校验约束。面板可以查看其他节点日志，但只为本机节点生成恢复命令，不会自动附加跨节点参数。`BACKUP_MODE=logs-only` 节点执行 `restore-files` 会在任何 Restic 操作前拒绝，应用恢复请使用数据库写节点或独立 recovery 配置。
 
 采集只发生在备份执行时，不能找回两轮之间产生、又在下一轮采集前删除的字节，也不保证运行中日志的同一时刻一致性。需要更小的遗漏窗口时，应合理缩短备份间隔或另用实时日志采集。永久历史会随新增内容和快照元数据增长，需要监控容量。程序不会自动清理这些历史，也不能保证对象存储或有删除权限的凭据被攻破后仍能找回已被删除的备份。
 
@@ -71,15 +92,99 @@ scripts/backup/
 
 新容器不调用原宿主机脚本，不需要安装宿主机 Docker CLI。业务镜像与备份镜像分别构建，修改备份代码不需要重新编译 New API。
 
-默认从 Docker Hub 拉取独立镜像 `thefoolishfox1/new-api-backup:20261117-independent-logs`，不需要在服务器编译。部署目录需保留 Compose、实际业务配置、要备份的目录和密码文件，不需要复制 `scripts/backup/`。镜像版本直接修改 `backup.image`；`latest` 用于跟随更新。当前发布镜像仅支持 `linux/amd64`。
+带面板的备份镜像为 `thefoolishfox1/new-api-backup:20261117-panel-prefix`，也提供 `latest` 标签。面板与备份调度打包在同一个镜像和容器内，不新增 Compose 服务。服务器只需拉取镜像，无需源码或构建工具。当前构建验证的平台为 `linux/amd64`。
 
 镜像中的 Restic、rclone 固定源码版本，并用 Go 1.26.10 编译；编译器不进入运行镜像。如需修改或自行构建，在仓库根目录执行：
 
 ```bash
-docker build -t thefoolishfox1/new-api-backup:local scripts/backup
+docker build -f scripts/backup/Dockerfile -t thefoolishfox1/new-api-backup:local .
 ```
 
-然后将 `backup.image` 改为 `thefoolishfox1/new-api-backup:local`，使用本地构建的镜像。仅这种方式需要备份源码目录；默认 Compose 不包含构建配置。
+然后将 `backup.image` 改为 `thefoolishfox1/new-api-backup:local`，使用本地构建的镜像。自行构建需要完整源码；直接拉取发布镜像不需要。
+
+## 只读 Web 管理面板与有界查询
+
+面板直接运行在现有 `backup` 服务内，不新增数据库或其他 Compose 服务。在 `docker-compose.yml` 的 `backup.environment` 中填写：
+
+```yaml
+PANEL_ENABLED: "true"
+PANEL_USERNAME: "admin"
+PANEL_PASSWORD: "REPLACE_WITH_RANDOM_PANEL_PASSWORD"
+PANEL_COOKIE_SECURE: "false"
+```
+
+密码至少 16 个字符，不能使用占位值；建议用密码管理器生成。Compose 中密码的 `$` 写为 `$$`。默认开关为 `false`，原有命令行功能无需启用面板。修改账号或密码后重建备份容器，旧会话随进程退出失效。登录使用 HttpOnly、SameSite=Strict Cookie，8 小时过期；连续失败登录会被限流。
+
+在服务器原部署目录，等当前备份完成后仅更新备份服务：
+
+```bash
+docker compose --profile backup config -q
+docker compose --profile backup pull backup
+docker compose --profile backup up -d --no-deps --no-build backup
+```
+
+这些命令只重建备份容器，启动后立即运行一轮备份，再进入原有计划。面板监听容器内 `8088`，默认映射到宿主机 `127.0.0.1:8088`。本机访问 `http://localhost:8088/backup/`；直接访问端口根目录会自动跳转至 `/backup/`。远程服务器可在自己电脑执行 `ssh -L 8088:127.0.0.1:8088 root@你的服务器`，再访问同一地址。浏览器通过 HTTPS 访问时设置 `PANEL_COOKIE_SECURE: "true"`；直接 HTTP 访问用 `false`。该开关取决于浏览器地址栏的协议，Nginx 到容器使用 HTTP 不影响 HTTPS Cookie。面板不要求配置访问域名，也不进行 Origin 来源校验，登录凭据为用户名和密码。
+
+面板统一使用固定 `/backup/` 前缀：页面 `/backup/`、静态资源 `/backup/static/`、API `/backup/api/`、存活检查 `/backup/healthz`，登录 Cookie 的 Path 也是 `/backup/`。Nginx 必须保留该前缀，不做路径或 Cookie 改写。例如 Nginx 与备份容器位于同一宿主机时：
+
+```nginx
+location = /backup {
+    return 301 /backup/;
+}
+
+location ^~ /backup/ {
+    proxy_pass http://127.0.0.1:8088;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+`proxy_pass` 在端口后不加 `/`，这样 `/backup/api/session` 会原样转发。删除剥离 `/backup/` 的 `rewrite`，并移除旧的 `proxy_cookie_path` 路径改写。`^~` 防止其他静态资源正则规则抢先处理面板脚本。不要将整个站点的 `/static/` 或 `/api/` 转发到面板，以免影响业务服务。如果 Nginx 位于另一台服务器或容器中，使用其能够访问的 backup 地址。
+
+面板提供应用 HTTP 状态、PostgreSQL/Redis TCP 连通性、备份心跳、当前阶段、上次成功与下次计划时间。TCP 可连接不等于数据库认证或 Redis 命令检查成功；这些探测不反映 Docker 容器启动时间或重启次数。备份运行时每约 10 秒更新独立 `runtime.json`；缺失或过期时显示心跳未知，原有 `status.json` 仍用于备份健康检查。
+
+### 先在备份服务实现查询
+
+原生 Restic `snapshots` 即使限制输出数量，也可能读取大量快照元数据。因此备份服务将已经验证过的快照摘要写入 `/state/catalog`，按共享部署身份、类型、日期和小时分目录，并建立完整 ID 的直接入口。共享部署身份只由仓库地址、端点、`BACKUP_HOST` 和 `BACKUP_TAG` 组成，不包含 `BACKUP_MODE` 或 `BACKUP_NODE_ID`；这样在同一个仓库上运行 `index-snapshots` 时，数据库写节点可以把各日志节点的快照写入同一份索引。索引是可重建的小 JSON 文件，不包含备份内容，也不是第二份备份。新快照完成后即可查询；应用和日志归档相互独立。
+
+索引文件保存在每个节点自己的 `/state` 卷中，不会通过 OSS 自动同步。需要面板查看其他节点的历史日志时，在面板所在节点执行 `index-snapshots` 补建或刷新共享仓库的索引；日志快照本身始终以 `new-api:logs-node:<节点>` 标签区分。完整 ID 的详情和恢复不依赖本地索引，可以直接从 OSS 验证。
+
+```bash
+# 默认查最近7天；按应用/日志类型、日期、ID、主机、标签、路径等筛选。
+docker compose exec -T backup python3 /opt/backup/runner.py find-snapshots --kind logs --page-size 20
+
+docker compose exec -T backup python3 /opt/backup/runner.py find-snapshots --from 2026-11-01T00:00:00+08:00 --to 2026-11-07T23:59:59+08:00 --kind application
+
+# 完整64位ID直接定位，不受默认日期范围限制。
+docker compose exec -T backup python3 /opt/backup/runner.py find-snapshots --q REPLACE_WITH_FULL_SNAPSHOT_ID
+
+# 只向远程仓库读取这一个快照，验证可访问性并给出手动恢复命令。
+docker compose exec -T backup python3 /opt/backup/runner.py snapshot-detail REPLACE_WITH_FULL_SNAPSHOT_ID
+```
+
+面板调用的就是上述查询命令。普通查询最多覆盖 31 天，只遍历相关小时目录，最多检查 5,000 个候选记录、读取 8 MiB 摘要；达到限制明确要求缩小时间范围，不返回伪装成完整结果的截断列表。支持大小/耗时/时间/文件数排序、服务器端分页，单页最多 100 条。页面数量与统计针对当前查询范围，不声称是仓库全部历史数量。任何 HTTP 请求都不会触发全仓库索引。
+
+列表是本地索引视图；直接在对象存储删除的快照可能暂时保留在列表里。选中详情会实时验证该完整 ID；手动恢复命令本身也会再次校验。通过本服务执行 `retention --apply` 会同步删除对应应用索引，日志索引不受普通保留策略影响。
+
+### 已有历史分批补建索引
+
+升级前产生的快照需要显式补建索引，否则面板会标明历史索引尚不完整。先运行下面的命令，重复执行直到输出 `complete: true`：
+
+```bash
+docker compose exec -T backup python3 /opt/backup/runner.py index-snapshots --batch-size 100
+```
+
+首次仅将快照 ID 清单流式写入本地磁盘，不把全部快照元数据读入内存。每次最多获取 100 个快照的元数据（可设 1～200），逐项保存游标，失败后重跑可续传；新备份继续正常建立索引。ID 枚举最长 10 分钟、磁盘清单最多 256 MiB，达到上限明确报错；这项耗时工作只能由你手动运行。需要重新枚举旧仓库或修复本地索引时使用 `--restart`，已有记录会幂等写入。`backup_state` 卷丢失不会删除远程备份，但需重新补建索引。
+
+如果补建过程中某个旧快照已被保留清理或手动删除，读取该 ID 会失败并保留游标；确认删除情况后用 `--restart` 重新枚举当前仓库。补建时避免同时执行保留清理。
+
+本地索引不是恢复的前提。完整 ID 查询和详情都直接向仓库读取这一个快照，即使整个 `backup_state` 卷丢失仍可使用；原有 `restore-files` / `restore-logs` 命令也不依赖索引。必须另行妥善保存 Restic 加密密码：完整对象仓库与原密码是灾后恢复所必需的，无法从加密仓库中找回遗失的密码。
+
+### 手动恢复与只读边界
+
+详情显示完整 ID、采集起止时间、路径、排除项、文件数、原始数据大小和新增压缩数据量。新增数据量不是仓库总占用；文件数不是数据库记录数。面板只能复制指定快照的恢复命令，不执行命令；请在部署目录手动运行，文件提取到独立 `./restore` 目录，不导入数据库或替换业务文件，目标子目录必须尚不存在。
+
+HTTP 接口没有备份、恢复、删除、保留清理或重启能力，也没有通用命令执行入口。允许的查询命令是固定白名单，参数有类型、长度、日期和数量限制；远程验证使用 `--no-lock --no-cache cat snapshot`，不创建仓库或写锁。备份服务本身仍具备正常备份所需的权限；面板的只读限制由 HTTP 路由和命令白名单执行，不应将它理解为整个备份容器只有只读存储权限。
 
 ## 首次配置
 
@@ -258,6 +363,7 @@ docker compose --profile backup up -d --no-deps backup
 | `BACKUP_MAX_CACHE_MB` | `512` | 本地 Restic 缓存预算 |
 | `BACKUP_TEMP_DIR` | 与 `BACKUP_CACHE_DIR` 相同，默认 `/cache` | Restic 临时加密数据块目录，可选择独立挂载的内存盘 |
 | `BACKUP_BW_LIMIT` | `8M` | 对象存储传输带宽限制 |
+| `BACKUP_UPLOAD_CONCURRENCY` | `2` | rclone 并行上传的 Restic 数据块数量，范围 1–16 |
 | `BACKUP_HEALTH_MAX_AGE_HOURS` | 留空时自动计算 | 最近成功备份允许的最大间隔；每天定点默认 30 小时，间隔模式取 30 小时与“间隔 + 任务超时 + 1 小时”中较大值 |
 
 数据库导出先写私有临时文件，验证成功后再上传；不会另做一份完整的 `data`/`logs` tar 包。每次仍需生成 PostgreSQL 完整逻辑导出，Restic 则对文件和数据块去重，不能把它等同于数据库 WAL 增量备份。临时导出与缓存存放在独立卷中，不能把该卷再次挂到备份源里。
@@ -323,9 +429,9 @@ docker compose --profile backup run --rm --no-deps backup retention
 docker compose --profile backup run --rm --no-deps backup retention --apply
 ```
 
-保留规则只选择相同 `BACKUP_HOST`、同时带基础 `BACKUP_TAG` 和应用角色 `new-api:application:v2` 的新普通快照，并额外保护日志角色 `new-api:logs:v1`。日志历史不会自动 `forget`；`prune` 只回收没有任何保留快照引用的数据块，不会清掉仍被日志快照引用的历史内容。
+保留规则只选择相同 `BACKUP_HOST`、同时带基础 `BACKUP_TAG` 和应用角色 `new-api:application` 的新普通快照，并额外保护日志角色 `new-api:logs`。筛选后的数据快照按部署主机统一计算保留数量，不按创建节点分组，避免写节点切换后每个节点单独保留一套过期数据。日志历史不会自动 `forget`；`prune` 只回收没有任何保留快照引用的数据块，不会清掉仍被日志快照引用的历史内容。
 
-当前工具只列出、恢复与管理带对应角色标签的应用和日志快照，不提供旧格式兼容恢复，也不会主动清理其他未知快照或仓库对象。不要自行扩大原生 Restic 的 `forget` 选择范围，否则可能删除永久日志历史。
+当前工具只列出、恢复与管理带对应角色标签的应用和日志快照，不会主动清理其他未知快照或仓库对象。不要自行扩大原生 Restic 的 `forget` 选择范围，否则可能删除永久日志历史。
 
 `--apply` 会删除符合条件的应用快照并清理不再被引用的数据，属于不可随意撤销的维护操作。不要在有其他主机备份时并行维护，也不要在备份失败后为了腾空间立即清除仅存的可用恢复点。
 
@@ -340,7 +446,7 @@ docker compose --profile backup run --rm --no-deps \
   backup restore-files REPLACE_WITH_SNAPSHOT_ID /restore/rehearsal-001
 ```
 
-工具核验应用快照的主机、标签和角色后，执行 `restic restore --verify` 恢复该应用快照，不读取或恢复日志快照，也不会导入数据库或覆盖线上目录。恢复结果保留备份中的绝对路径层级；在目标目录里找到 `manifest.json`、对应的 `.dump` 及 `source/data`、`source/config`。清单中的日志字段只供采集信息查询，日志另用 `restore-logs` 选时恢复。数据库导出和日志采集各有时间记录，不能假定它们采集于同一时刻；校验和也不能替代真正的数据库恢复验证。
+工具核验应用快照的主机、标签和角色后，执行 `restic restore --verify` 恢复该应用快照，不读取或恢复日志快照，也不会导入数据库或覆盖线上目录。恢复结果保留备份中的绝对路径层级；在目标目录里找到 `manifest.json`、对应的 `.dump` 和 `source/config`，只有启用 `BACKUP_INCLUDE_DATA=true` 的快照才会有 `source/data`。清单中的日志字段只供采集信息查询，日志另用 `restore-logs` 选时恢复。数据库导出和日志采集各有时间记录，不能假定它们采集于同一时刻；校验和也不能替代真正的数据库恢复验证。
 
 接下来在**另一个全新、空的测试数据库**上使用匹配版本的 `pg_restore`，例如：
 
@@ -356,7 +462,7 @@ pg_restore --no-password --no-owner --no-acl \
 
 ## 备份容器放在另一台服务器
 
-可以远程连接 PostgreSQL，但 `/source` 的只读挂载只能读取备份容器所在主机的文件。仅在 `backup.environment` 填写应用服务器地址，无法读取另一台机器的 `data`/`logs`。跨服务器部署还需要可靠的共享存储或单独的 SSH/SFTP 文件采集流程；当前默认方案更适合放在应用宿主机，将最终加密数据存入异地 OSS。
+可以远程连接 PostgreSQL，但 `/source` 的只读挂载只能读取备份容器所在主机的文件。仅在 `backup.environment` 填写应用服务器地址，无法读取另一台机器的 `data`/`logs`。跨服务器部署时，在每台需要留存日志的服务器运行一个 `logs-only` 备份节点，让它直接把本机日志上传到同一个 Restic 仓库；不需要共享日志目录、NFS 或 SSH/SFTP 采集。若不希望每台机器运行备份容器，也可以先使用 Loki/对象存储等集中日志采集，再只在数据库写节点运行数据库备份。当前默认方案仍建议把数据库备份放在可访问数据库和本机日志的节点，将加密结果存入异地 OSS。
 
 数据库跨公网连接应使用可信 CA 和服务端身份校验，优先走私网/VPN，并限制来源地址；不要为方便备份直接向公网开放数据库。OSS 仓库加密保护的是上传备份，不替代数据库传输链路保护。
 
@@ -390,6 +496,6 @@ python scripts/backup/test_integration.py --image newapi-backup:s3-test --postgr
 
 覆盖统一 S3/MinIO、统一 S3/Alibaba 和旧 OSS 配置的初始化、备份、双数据库及文件恢复、留存清理、定时任务、重部署及失败保护；160 MiB 文件分别使用磁盘暂存和独立 256 MiB 内存盘备份、恢复后 SHA256 一致。另用真实 Restic 验证 quiet/FPS=0 保留唯一成功 summary 且不产生周期 status，父快照按主机和标签选择、删除文件不复活、更换源目录不混入旧文件。测试未连接生产或真实阿里云；三种模式的本地对象存储测试不等于真实 OSS 网络与权限验证。
 
-2026-11-17 此前关联恢复设计的日志永久历史版本：81 项单元测试通过；使用上述 PostgreSQL 15.20、MinIO 2024.6.13、Restic 0.18.1 和 rclone 1.71.2，三种存储配置各通过 151 项集成检查。验证 16 MiB 固定不可压缩日志追加 64 KiB 后复用已有内容块，以及轮转、截断、同名重建、删除、空目录和整个目录缺失；执行普通 `forget/prune` 后逐份恢复历史日志并精确比较 SHA256。日志成功但数据库失败时保留日志快照，整轮健康仍失败；旧版完整快照不被普通清理删除，日志单独恢复和旧版完整恢复均通过。单元测试另覆盖角色互斥、外来主机/标签/ID、恶意引用、恢复目标隔离和迁移后的 `job-*` 源路径。独立真实 Restic 检查验证特殊字符路径的日志排除/恢复。所有验证均在本地隔离资源中进行，未操作生产或真实阿里云。此段保留历史验证记录；当前版本已改为应用与日志完全独立恢复，不再提供关联恢复或旧格式兼容。
+2026-11-17 此前关联恢复设计的日志永久历史验证记录：81 项单元测试通过；使用上述 PostgreSQL 15.20、MinIO 2024.6.13、Restic 0.18.1 和 rclone 1.71.2，三种存储配置各通过 151 项集成检查。验证 16 MiB 固定不可压缩日志追加 64 KiB 后复用已有内容块，以及轮转、截断、同名重建、删除、空目录和整个目录缺失；执行普通 `forget/prune` 后逐份恢复历史日志并精确比较 SHA256。日志成功但数据库失败时保留日志快照，整轮健康仍失败；日志单独恢复通过。单元测试另覆盖角色互斥、外来主机/标签/ID、恶意引用、恢复目标隔离和迁移后的 `job-*` 源路径。独立真实 Restic 检查验证特殊字符路径的日志排除/恢复。所有验证均在本地隔离资源中进行，未操作生产或真实阿里云。此段保留历史验证记录；当前版本已改为应用与日志完全独立恢复，不再提供关联恢复。
 
 2026-11-17 临时空间修复验证：60 项单元测试、124 项集成检查通过，仍使用上述客户端、PostgreSQL 15.20 和 MinIO 版本。完整 runner 在 512 MiB 内存和 64 MiB `/tmp` 下完成 160 MiB 不可压缩文件的备份与恢复，SHA256 一致。另在本地限速 REST 存储做容量对照：临时数据写 `/tmp` 时明确因空间耗尽退出 `1`，只改用 `/cache` 磁盘卷后成功。该验证证明旧默认配置存在容量缺陷，不能据此认定此前生产上传失败的具体原因。

@@ -146,6 +146,7 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
   const {
     config,
     loading,
+    hasConfig,
     loadedLogoUrl,
     setConfig,
     setLoadedLogoUrl,
@@ -170,6 +171,10 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
     if (autoLoad) loadConfig()
   }, [autoLoad, loadConfig])
 
+  useEffect(() => {
+    if (hasConfig) applyFaviconToDom(config.logo)
+  }, [config.logo, hasConfig])
+
   // Preload logo image when URL changes
   useEffect(() => {
     const { logo } = config
@@ -182,7 +187,6 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
       logo,
       () => {
         setLoadedLogoUrl(logo)
-        applyFaviconToDom(logo)
       },
       () => {
         if (logo !== DEFAULT_LOGO) {

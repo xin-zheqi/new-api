@@ -22,10 +22,7 @@ import { Card, Collapse, Empty } from '@douyinfe/semi-ui';
 import { HelpCircle } from 'lucide-react';
 import { IconPlus, IconMinus } from '@douyinfe/semi-icons';
 import { marked } from 'marked';
-import {
-  IllustrationConstruction,
-  IllustrationConstructionDark,
-} from '@douyinfe/semi-illustrations';
+import EmptyStateIllustration from '../common/ui/EmptyStateIllustration';
 import ScrollableContainer from '../common/ui/ScrollableContainer';
 import SafeHtml from '../common/SafeHtml';
 
@@ -39,7 +36,7 @@ const FaqPanel = ({
   return (
     <Card
       {...CARD_PROPS}
-      className='shadow-sm !rounded-2xl lg:col-span-1'
+      className='classic-dashboard-panel lg:col-span-1'
       title={
         <div className={FLEX_CENTER_GAP2}>
           <HelpCircle size={16} />
@@ -68,9 +65,9 @@ const FaqPanel = ({
         ) : (
           <div className='flex justify-center items-center py-8'>
             <Empty
-              image={<IllustrationConstruction style={ILLUSTRATION_SIZE} />}
+              image={<EmptyStateIllustration style={ILLUSTRATION_SIZE} />}
               darkModeImage={
-                <IllustrationConstructionDark style={ILLUSTRATION_SIZE} />
+                <EmptyStateIllustration style={ILLUSTRATION_SIZE} />
               }
               title={t('暂无常见问答')}
               description={t('请联系管理员在系统设置中配置常见问答')}

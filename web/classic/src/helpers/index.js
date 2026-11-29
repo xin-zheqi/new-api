@@ -34,3 +34,5 @@ export * from './frontendTheme';
 export * from './payment';
 export * from './authSession';
 export * from './passwordEncryption';
+export * from './favicon';
+export * from './headerNavModules';

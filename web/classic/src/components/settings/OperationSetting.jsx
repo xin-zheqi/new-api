@@ -35,6 +35,7 @@ const OperationSetting = () => {
     /* 额度相关 */
     QuotaForNewUser: 0,
     PreConsumedQuota: 0,
+    InvitationRewardEnabled: true,
     QuotaForInviter: 0,
     QuotaForInvitee: 0,
     'quota_setting.enable_free_model_pre_consume': true,

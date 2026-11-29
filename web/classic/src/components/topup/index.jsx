@@ -33,13 +33,15 @@ import {
   submitHttpCheckoutForm,
   toBoolean,
 } from '../../helpers';
-import { Modal, Toast } from '@douyinfe/semi-ui';
+import { Button, Modal, Toast } from '@douyinfe/semi-ui';
+import { Receipt } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { UserContext } from '../../context/User';
 import { StatusContext } from '../../context/Status';
 
 import RechargeCard from './RechargeCard';
 import InvitationCard from './InvitationCard';
+import '../../styles/enterprise-wallet.css';
 import TransferModal from './modals/TransferModal';
 import PaymentConfirmModal from './modals/PaymentConfirmModal';
 import TopupHistoryModal from './modals/TopupHistoryModal';
@@ -102,8 +104,6 @@ const TopUp = () => {
   const [payMethods, setPayMethods] = useState([]);
   const [paymentMethodSettings, setPaymentMethodSettings] = useState([]);
 
-  const affFetchedRef = useRef(false);
-
   // 邀请相关状态
   const [affLink, setAffLink] = useState('');
   const [openTransfer, setOpenTransfer] = useState(false);
@@ -132,6 +132,7 @@ const TopUp = () => {
     wechat_unit_price: 7.3,
     default_payment_method: '',
     enable_redemption: true,
+    invitation_reward_enabled: false,
     enable_wechat_topup: false,
     enable_balance_subscription: false,
     payment_compliance_confirmed: true,
@@ -872,6 +873,7 @@ const TopUp = () => {
           setTopUpCount(minTopUpValue);
           setTopUpLink(data.topup_link || '');
           setTopupInfo({
+            invitation_reward_enabled: data.invitation_reward_enabled !== false,
             amount_options: normalizedAmountOptions,
             discount: normalizedDiscount,
             enable_redemption: !(
@@ -943,20 +945,9 @@ const TopUp = () => {
     }
   };
 
-  // 获取邀请链接
-  const getAffLink = async () => {
-    const res = await API.get('/api/user/aff');
-    const { success, message, data } = res.data;
-    if (success) {
-      let link = `${window.location.origin}/register?aff=${data}`;
-      setAffLink(link);
-    } else {
-      showError(message);
-    }
-  };
-
   // 划转邀请额度
   const transfer = async () => {
+    if (!topupInfo.invitation_reward_enabled) return;
     if (transferAmount < getQuotaPerUnit()) {
       showError(t('划转金额最低为') + ' ' + renderQuota(getQuotaPerUnit()));
       return;
@@ -996,10 +987,32 @@ const TopUp = () => {
   }, []);
 
   useEffect(() => {
-    if (affFetchedRef.current) return;
-    affFetchedRef.current = true;
-    getAffLink().then();
-  }, []);
+    if (!topupInfo.invitation_reward_enabled) {
+      setAffLink('');
+      setOpenTransfer(false);
+      return;
+    }
+    // Wait for the authoritative setting before requesting (and potentially
+    // creating) an invitation code. Cancel stale responses on account changes.
+    const controller = new AbortController();
+    API.get('/api/user/aff', {
+      signal: controller.signal,
+      disableDuplicate: true,
+      skipErrorHandler: true,
+    })
+      .then(({ data: response }) => {
+        if (controller.signal.aborted) return;
+        if (response.success) {
+          setAffLink(`${window.location.origin}/register?aff=${response.data}`);
+        } else {
+          showError(response.message);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) showError(t('请求失败'));
+      });
+    return () => controller.abort();
+  }, [topupInfo.invitation_reward_enabled, userState?.user?.id, t]);
 
   // 在 statusState 可用时获取充值信息
   useEffect(() => {
@@ -1127,11 +1140,11 @@ const TopUp = () => {
   };
 
   return (
-    <div className='w-full max-w-7xl mx-auto relative min-h-screen lg:min-h-0 mt-[60px] px-2'>
+    <div className='classic-wallet'>
       {/* 划转模态框 */}
       <TransferModal
         t={t}
-        openTransfer={openTransfer}
+        openTransfer={openTransfer && topupInfo.invitation_reward_enabled}
         transfer={transfer}
         handleTransferCancel={handleTransferCancel}
         userState={userState}
@@ -1210,8 +1223,30 @@ const TopUp = () => {
         />
       ) : null}
 
-      {/* 主布局区域 */}
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
+      <header className='classic-wallet-heading'>
+        <h1>{t('钱包管理')}</h1>
+        <Button icon={<Receipt size={16} />} onClick={handleOpenHistory}>
+          {t('充值账单')}
+        </Button>
+      </header>
+      {/* Enterprise layout reuses the account response; no extra balance query. */}
+      <dl className='classic-wallet-summary'>
+        <div>
+          <dt>{t('当前余额')}</dt>
+          <dd>{renderQuota(userState?.user?.quota)}</dd>
+        </div>
+        <div>
+          <dt>{t('历史消耗')}</dt>
+          <dd>{renderQuota(userState?.user?.used_quota)}</dd>
+        </div>
+        <div>
+          <dt>{t('请求次数')}</dt>
+          <dd>{userState?.user?.request_count?.toLocaleString() ?? '—'}</dd>
+        </div>
+      </dl>
+      <div
+        className={`classic-wallet-content${topupInfo.invitation_reward_enabled ? '' : ' classic-wallet-content-without-invitation'}`}
+      >
         <RechargeCard
           t={t}
           enableOnlineTopUp={enableOnlineTopUp}
@@ -1265,15 +1300,19 @@ const TopUp = () => {
           reloadUser={getUserQuota}
           paymentMethodSettings={paymentMethodSettings}
         />
-        <InvitationCard
-          t={t}
-          userState={userState}
-          renderQuota={renderQuota}
-          setOpenTransfer={setOpenTransfer}
-          affLink={affLink}
-          handleAffLinkClick={handleAffLinkClick}
-          complianceConfirmed={topupInfo.payment_compliance_confirmed !== false}
-        />
+        {topupInfo.invitation_reward_enabled && (
+          <InvitationCard
+            t={t}
+            userState={userState}
+            renderQuota={renderQuota}
+            setOpenTransfer={setOpenTransfer}
+            affLink={affLink}
+            handleAffLinkClick={handleAffLinkClick}
+            complianceConfirmed={
+              topupInfo.payment_compliance_confirmed !== false
+            }
+          />
+        )}
       </div>
     </div>
   );

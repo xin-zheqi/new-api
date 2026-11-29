@@ -188,6 +188,12 @@ export function useSidebarData(): SidebarData {
             icon: Users,
           },
           {
+            title: t('Upstream risk control'),
+            url: '/upstream-risk',
+            icon: ShieldCheck,
+            requiredRole: ROLE.ADMIN,
+          },
+          {
             title: t('Redemption Codes'),
             url: '/redemption-codes',
             icon: Ticket,

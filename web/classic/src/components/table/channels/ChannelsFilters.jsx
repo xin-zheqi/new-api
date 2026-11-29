@@ -22,8 +22,6 @@ import { Button, Form } from '@douyinfe/semi-ui';
 import { IconSearch } from '@douyinfe/semi-icons';
 
 const ChannelsFilters = ({
-  setEditingChannel,
-  setShowEdit,
   refresh,
   setShowColumnSelector,
   formInitValues,
@@ -37,29 +35,9 @@ const ChannelsFilters = ({
   t,
 }) => {
   return (
-    <div className='flex flex-col md:flex-row justify-between items-center gap-2 w-full'>
-      <div className='flex gap-2 w-full md:w-auto order-2 md:order-1'>
-        <Button
-          size='small'
-          theme='light'
-          type='primary'
-          className='w-full md:w-auto'
-          onClick={() => {
-            setEditingChannel({
-              id: undefined,
-            });
-            setShowEdit(true);
-          }}
-        >
-          {t('添加渠道')}
-        </Button>
-
-        <Button
-          size='small'
-          type='tertiary'
-          className='w-full md:w-auto'
-          onClick={refresh}
-        >
+    <div className='classic-channel-filter-toolbar'>
+      <div className='classic-channel-filter-actions'>
+        <Button size='small' type='tertiary' onClick={() => refresh()}>
           {t('刷新')}
         </Button>
 
@@ -67,13 +45,12 @@ const ChannelsFilters = ({
           size='small'
           type='tertiary'
           onClick={() => setShowColumnSelector(true)}
-          className='w-full md:w-auto'
         >
           {t('列设置')}
         </Button>
       </div>
 
-      <div className='flex flex-col md:flex-row items-center gap-2 w-full md:w-auto order-1 md:order-2'>
+      <div className='classic-channel-search'>
         <Form
           initValues={formInitValues}
           getFormApi={(api) => setFormApi(api)}
@@ -83,32 +60,35 @@ const ChannelsFilters = ({
           layout='horizontal'
           trigger='change'
           stopValidateWithError={false}
-          className='flex flex-col md:flex-row items-center gap-2 w-full'
+          className='classic-channel-search-form'
         >
-          <div className='relative w-full md:w-64'>
+          <div className='classic-channel-keyword-field'>
             <Form.Input
               size='small'
               field='searchKeyword'
               prefix={<IconSearch />}
+              aria-label={t('渠道ID，名称，密钥，API地址')}
               placeholder={t('渠道ID，名称，密钥，API地址')}
               showClear
               pure
             />
           </div>
-          <div className='w-full md:w-48'>
+          <div className='classic-channel-model-field'>
             <Form.Input
               size='small'
               field='searchModel'
               prefix={<IconSearch />}
+              aria-label={t('模型关键字')}
               placeholder={t('模型关键字')}
               showClear
               pure
             />
           </div>
-          <div className='w-full md:w-32'>
+          <div className='classic-channel-group-field'>
             <Form.Select
               size='small'
               field='searchGroup'
+              aria-label={t('选择分组')}
               placeholder={t('选择分组')}
               optionList={[
                 { label: t('选择分组'), value: null },
@@ -130,7 +110,6 @@ const ChannelsFilters = ({
             type='tertiary'
             htmlType='submit'
             loading={loading || searching}
-            className='w-full md:w-auto'
           >
             {t('查询')}
           </Button>
@@ -146,7 +125,6 @@ const ChannelsFilters = ({
                 }, 100);
               }
             }}
-            className='w-full md:w-auto'
           >
             {t('重置')}
           </Button>

@@ -175,11 +175,13 @@ const RechargeCard = ({
     <Space
       vertical
       style={{ width: '100%' }}
+      className='classic-wallet-funding'
       data-wallet-only={walletOnly || undefined}
     >
       {/* 统计数据 */}
       <Card
-        className='!rounded-xl w-full'
+        className='classic-wallet-recharge !rounded-xl w-full'
+        title={walletOnly ? t('额度充值') : undefined}
         cover={
           walletOnly ? null : (
             <div
@@ -355,11 +357,11 @@ const RechargeCard = ({
                               />
                             }
                           >
-                            <Text type='secondary' className='text-red-600'>
+                            <Text type='secondary'>
                               {t('实付金额：')}
-                              <span style={{ color: 'red' }}>
+                              <strong className='classic-wallet-pay-amount'>
                                 {renderAmount()}
-                              </span>
+                              </strong>
                             </Text>
                           </Skeleton>
                           <Text type='tertiary' size='small'>
@@ -561,6 +563,16 @@ const RechargeCard = ({
                       return (
                         <Card
                           key={index}
+                          className='classic-wallet-preset'
+                          role='button'
+                          tabIndex={0}
+                          aria-pressed={selectedPreset === preset.value}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              event.currentTarget.click();
+                            }
+                          }}
                           style={{
                             cursor: 'pointer',
                             border:
@@ -633,8 +645,16 @@ const RechargeCard = ({
                     {creemProducts.map((product, index) => (
                       <Card
                         key={index}
+                        role='button'
+                        tabIndex={0}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            event.currentTarget.click();
+                          }
+                        }}
                         onClick={() => creemPreTopUp(product)}
-                        className='cursor-pointer !rounded-2xl transition-all hover:shadow-md border-gray-200 hover:border-gray-300'
+                        className='classic-wallet-preset cursor-pointer !rounded-2xl transition-all hover:shadow-md border-gray-200 hover:border-gray-300'
                         bodyStyle={{ textAlign: 'center', padding: '16px' }}
                       >
                         <div className='font-medium text-lg mb-2'>
@@ -731,72 +751,76 @@ const RechargeCard = ({
   );
 
   return (
-    <Card className='!rounded-2xl shadow-sm border-0'>
+    <Card
+      className='classic-wallet-main !rounded-2xl shadow-sm border-0'
+      bordered={false}
+    >
       {/* 卡片头部 */}
-      <div className='flex items-center justify-between mb-4'>
-        <div className='flex items-center'>
-          <Avatar size='small' color='blue' className='mr-3 shadow-md'>
-            <CreditCard size={16} />
-          </Avatar>
-          <div>
+      {!walletOnly && (
+        <div className='flex items-center justify-between mb-4'>
+          <div className='flex items-center'>
+            <Avatar size='small' color='blue' className='mr-3 shadow-md'>
+              <CreditCard size={16} />
+            </Avatar>
             <Typography.Text className='text-lg font-medium'>
               {t('账户充值')}
             </Typography.Text>
-            <div className='text-xs'>{t('多种充值方式，安全便捷')}</div>
           </div>
+          <Button
+            icon={<Receipt size={16} />}
+            theme='outline'
+            onClick={onOpenHistory}
+          >
+            {t('充值账单')}
+          </Button>
         </div>
-        <Button
-          icon={<Receipt size={16} />}
-          theme='solid'
-          onClick={onOpenHistory}
-        >
-          {t('账单')}
-        </Button>
-      </div>
+      )}
 
       {walletOnly ? (
-        <div className='space-y-4'>
-          <SubscriptionPlansCard
-            t={t}
-            loading={subscriptionLoading}
-            plans={subscriptionPlans}
-            payMethods={payMethods}
-            enableOnlineTopUp={enableOnlineTopUp}
-            enableStripeTopUp={enableStripeTopUp}
-            enableCreemTopUp={enableCreemTopUp}
-            enableWechatTopUp={enableWechatTopUp}
-            enableBalanceSubscription={
-              topupInfo?.enable_balance_subscription === true
-            }
-            billingPreference={billingPreference}
-            onChangeBillingPreference={onChangeBillingPreference}
-            activeSubscriptions={activeSubscriptions}
-            allSubscriptions={allSubscriptions}
-            reloadSubscriptionSelf={reloadSubscriptionSelf}
-            withCard={false}
-            mySubscriptionsOnly={!allowBuiltInSubscriptionPurchase}
-            userQuota={userState?.user?.quota}
-            onPurchaseSuccess={reloadUser}
-            paymentMethodSettings={paymentMethodSettings}
-          />
-          {showMall ? (
-            <Card
-              className='!rounded-xl'
-              title={t('Card-store mall')}
-              headerExtraContent={mallOpenAction}
-            >
-              <iframe
-                src={mallUrl}
+        <div className='classic-wallet-services'>
+          <div className='classic-wallet-subscription-column'>
+            <SubscriptionPlansCard
+              t={t}
+              loading={subscriptionLoading}
+              plans={subscriptionPlans}
+              payMethods={payMethods}
+              enableOnlineTopUp={enableOnlineTopUp}
+              enableStripeTopUp={enableStripeTopUp}
+              enableCreemTopUp={enableCreemTopUp}
+              enableWechatTopUp={enableWechatTopUp}
+              enableBalanceSubscription={
+                topupInfo?.enable_balance_subscription === true
+              }
+              billingPreference={billingPreference}
+              onChangeBillingPreference={onChangeBillingPreference}
+              activeSubscriptions={activeSubscriptions}
+              allSubscriptions={allSubscriptions}
+              reloadSubscriptionSelf={reloadSubscriptionSelf}
+              withCard={false}
+              mySubscriptionsOnly={!allowBuiltInSubscriptionPurchase}
+              userQuota={userState?.user?.quota}
+              onPurchaseSuccess={reloadUser}
+              paymentMethodSettings={paymentMethodSettings}
+            />
+            {showMall ? (
+              <Card
+                className='!rounded-xl'
                 title={t('Card-store mall')}
-                className='w-full border-0'
-                style={{ height: 'min(70vh, 720px)' }}
-                sandbox={mallSandboxPermissions}
-                referrerPolicy='no-referrer'
-                allow='payment; storage-access'
-              />
-            </Card>
-          ) : null}
-          {topupContent}
+                headerExtraContent={mallOpenAction}
+              >
+                <iframe
+                  src={mallUrl}
+                  title={t('Card-store mall')}
+                  className='w-full border-0'
+                  style={{ height: 'min(70vh, 720px)' }}
+                  sandbox={mallSandboxPermissions}
+                  referrerPolicy='no-referrer'
+                  allow='payment; storage-access'
+                />
+              </Card>
+            ) : null}
+          </div>
+          <div className='classic-wallet-funding-column'>{topupContent}</div>
         </div>
       ) : shouldShowSubscription ? (
         <Tabs type='card' activeKey={activeTab} onChange={setActiveTab}>

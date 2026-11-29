@@ -95,6 +95,7 @@ export const getRedemptionsColumns = ({
     {
       title: t('名称'),
       dataIndex: 'name',
+      render: (text) => <span className='classic-redemption-name'>{text}</span>,
     },
     {
       title: t('状态'),
@@ -133,11 +134,9 @@ export const getRedemptionsColumns = ({
           );
         }
         return (
-          <div>
-            <Tag color='grey' shape='circle'>
-              {renderQuota(parseInt(text))}
-            </Tag>
-          </div>
+          <span className='classic-redemption-amount'>
+            {renderQuota(parseInt(text))}
+          </span>
         );
       },
     },
@@ -236,7 +235,12 @@ export const getRedemptionsColumns = ({
               position='bottomRight'
               menu={moreMenuItems}
             >
-              <Button type='tertiary' size='small' icon={<IconMore />} />
+              <Button
+                type='tertiary'
+                size='small'
+                icon={<IconMore />}
+                aria-label={t('更多')}
+              />
             </Dropdown>
           </Space>
         );

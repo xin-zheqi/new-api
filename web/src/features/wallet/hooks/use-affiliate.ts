@@ -30,7 +30,7 @@ import { generateAffiliateLink } from '../lib'
 // Affiliate Hook
 // ============================================================================
 
-export function useAffiliate() {
+export function useAffiliate(enabled: boolean) {
   const [affiliateCode, setAffiliateCode] = useState<string>('')
   const [affiliateLink, setAffiliateLink] = useState<string>('')
   const [loading, setLoading] = useState(true)
@@ -38,23 +38,29 @@ export function useAffiliate() {
   const { copyToClipboard } = useCopyToClipboard()
 
   // Fetch affiliate code
-  const fetchAffiliateCode = useCallback(async () => {
-    try {
-      setLoading(true)
-      const response = await getAffiliateCode()
+  const fetchAffiliateCode = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!enabled) return
+      try {
+        setLoading(true)
+        const response = await getAffiliateCode(signal)
+        if (signal?.aborted) return
 
-      if (response.success && response.data) {
-        setAffiliateCode(response.data)
-        const link = generateAffiliateLink(response.data)
-        setAffiliateLink(link)
+        if (response.success && response.data) {
+          setAffiliateCode(response.data)
+          const link = generateAffiliateLink(response.data)
+          setAffiliateLink(link)
+        }
+      } catch (error) {
+        if (signal?.aborted) return
+        // eslint-disable-next-line no-console
+        console.error('Failed to fetch affiliate code:', error)
+      } finally {
+        if (!signal?.aborted) setLoading(false)
       }
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to fetch affiliate code:', error)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    },
+    [enabled]
+  )
 
   // Copy affiliate link
   const copyAffiliateLink = useCallback(() => {
@@ -62,30 +68,42 @@ export function useAffiliate() {
   }, [affiliateLink, copyToClipboard])
 
   // Transfer affiliate quota to balance
-  const transferQuota = useCallback(async (quota: number): Promise<boolean> => {
-    try {
-      setTransferring(true)
-      const response = await transferAffiliateQuota({ quota })
+  const transferQuota = useCallback(
+    async (quota: number): Promise<boolean> => {
+      if (!enabled) return false
+      try {
+        setTransferring(true)
+        const response = await transferAffiliateQuota({ quota })
 
-      if (response.success) {
-        toast.success(response.message || i18next.t('Transfer successful'))
-        await getSelf()
-        return true
+        if (response.success) {
+          toast.success(response.message || i18next.t('Transfer successful'))
+          await getSelf()
+          return true
+        }
+
+        toast.error(response.message || i18next.t('Transfer failed'))
+        return false
+      } catch {
+        toast.error(i18next.t('Transfer failed'))
+        return false
+      } finally {
+        setTransferring(false)
       }
-
-      toast.error(response.message || i18next.t('Transfer failed'))
-      return false
-    } catch (_error) {
-      toast.error(i18next.t('Transfer failed'))
-      return false
-    } finally {
-      setTransferring(false)
-    }
-  }, [])
+    },
+    [enabled]
+  )
 
   useEffect(() => {
-    fetchAffiliateCode()
-  }, [fetchAffiliateCode])
+    if (!enabled) {
+      setAffiliateCode('')
+      setAffiliateLink('')
+      setLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    void fetchAffiliateCode(controller.signal)
+    return () => controller.abort()
+  }, [enabled, fetchAffiliateCode])
 
   return {
     affiliateCode,

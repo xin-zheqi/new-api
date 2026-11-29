@@ -17,9 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useRef } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { Form, Button } from '@douyinfe/semi-ui';
 import { IconSearch } from '@douyinfe/semi-icons';
+import { SlidersHorizontal } from 'lucide-react';
 
 const TokensFilters = ({
   formInitValues,
@@ -31,6 +32,8 @@ const TokensFilters = ({
 }) => {
   // Handle form reset and immediate search
   const formApiRef = useRef(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const advancedId = useId();
 
   const handleReset = () => {
     if (!formApiRef.current) return;
@@ -53,38 +56,43 @@ const TokensFilters = ({
       layout='horizontal'
       trigger='change'
       stopValidateWithError={false}
-      className='w-full md:w-auto order-1 md:order-2'
+      className='classic-token-filters'
     >
-      <div className='flex flex-col md:flex-row items-center gap-2 w-full md:w-auto'>
-        <div className='relative w-full md:w-56'>
+      <div className='classic-token-filter-fields'>
+        <div className='classic-token-search-field'>
           <Form.Input
             field='searchKeyword'
             prefix={<IconSearch />}
             placeholder={t('搜索关键字')}
             showClear
             pure
-            size='small'
+            size='default'
           />
         </div>
 
-        <div className='relative w-full md:w-56'>
+        {/* Keep the advanced field mounted so collapsing never drops its value. */}
+        <div
+          hidden={!showAdvanced}
+          id={advancedId}
+          className='classic-token-search-field'
+        >
           <Form.Input
             field='searchToken'
             prefix={<IconSearch />}
             placeholder={t('密钥')}
             showClear
             pure
-            size='small'
+            size='default'
           />
         </div>
 
-        <div className='flex gap-2 w-full md:w-auto'>
+        <div className='classic-token-filter-actions'>
           <Button
             type='tertiary'
             htmlType='submit'
             loading={loading || searching}
             className='flex-1 md:flex-initial md:w-auto'
-            size='small'
+            size='default'
           >
             {t('查询')}
           </Button>
@@ -93,9 +101,20 @@ const TokensFilters = ({
             type='tertiary'
             onClick={handleReset}
             className='flex-1 md:flex-initial md:w-auto'
-            size='small'
+            size='default'
           >
             {t('重置')}
+          </Button>
+          <Button
+            type='tertiary'
+            theme='borderless'
+            icon={<SlidersHorizontal size={14} />}
+            aria-expanded={showAdvanced}
+            aria-controls={advancedId}
+            onClick={() => setShowAdvanced((current) => !current)}
+            size='default'
+          >
+            {t('More filters')}
           </Button>
         </div>
       </div>

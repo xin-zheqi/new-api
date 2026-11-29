@@ -16,6 +16,8 @@ func TestDetectOpenAICyberPolicy(t *testing.T) {
 	}{
 		{name: "top level error", payload: `{"error":{"code":"cyber_policy","message":"blocked"}}`, hit: true, message: "blocked"},
 		{name: "responses failed event", payload: `{"type":"response.failed","response":{"error":{"code":"Cyber_Policy","message":"  denied  "}}}`, hit: true, message: "denied"},
+		{name: "websocket root error", payload: `{"type":"error","code":"cyber_policy","message":"blocked websocket turn"}`, hit: true, message: "blocked websocket turn"},
+		{name: "ordinary output code is not an error", payload: `{"type":"response.output_text.delta","code":"cyber_policy","message":"quoted output"}`},
 		{name: "message alone is not enough", payload: `{"error":{"code":"content_policy","message":"cyber policy warning"}}`},
 		{name: "other error", payload: `{"error":{"code":"server_error","message":"failed"}}`},
 		{name: "invalid json", payload: `{`},

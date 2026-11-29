@@ -59,7 +59,9 @@ import IdentityReviews from './pages/IdentityReviews';
 
 const Home = lazy(() => import('./pages/Home'));
 const ContentAudit = lazy(() => import('./pages/ContentAudit'));
+const UpstreamRisk = lazy(() => import('./pages/UpstreamRisk'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Workspace = lazy(() => import('./pages/Workspace'));
 const About = lazy(() => import('./pages/About'));
 const UserAgreement = lazy(() => import('./pages/UserAgreement'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
@@ -365,6 +367,16 @@ function App() {
           }
         />
         <Route
+          path='/console/upstream-risk'
+          element={
+            <AdminRoute>
+              <Suspense fallback={<Loading />}>
+                <UpstreamRisk />
+              </Suspense>
+            </AdminRoute>
+          }
+        />
+        <Route
           path='/console/content-audit'
           element={
             <PrivateRoute>
@@ -376,6 +388,16 @@ function App() {
         />
         <Route
           path='/console'
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<Loading />} key={location.pathname}>
+                <Workspace />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/dashboard'
           element={
             <PrivateRoute>
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>

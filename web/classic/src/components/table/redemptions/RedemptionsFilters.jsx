@@ -53,35 +53,30 @@ const RedemptionsFilters = ({
       layout='horizontal'
       trigger='change'
       stopValidateWithError={false}
-      className='w-full md:w-auto order-1 md:order-2'
+      className='classic-redemption-filters'
     >
-      <div className='flex flex-col md:flex-row items-center gap-2 w-full md:w-auto'>
-        <div className='relative w-full md:w-64'>
+      <div className='classic-redemption-filter-fields'>
+        <div className='classic-redemption-search-field'>
           <Form.Input
             field='searchKeyword'
             prefix={<IconSearch />}
+            aria-label={t('关键字(id或者名称)')}
             placeholder={t('关键字(id或者名称)')}
             showClear
             pure
-            size='small'
+            size='default'
           />
         </div>
-        <div className='flex gap-2 w-full md:w-auto'>
+        <div className='classic-redemption-filter-actions'>
           <Button
             type='tertiary'
             htmlType='submit'
             loading={loading || searching}
-            className='flex-1 md:flex-initial md:w-auto'
-            size='small'
+            size='default'
           >
             {t('查询')}
           </Button>
-          <Button
-            type='tertiary'
-            onClick={handleReset}
-            className='flex-1 md:flex-initial md:w-auto'
-            size='small'
-          >
+          <Button type='tertiary' onClick={handleReset} size='default'>
             {t('重置')}
           </Button>
         </div>

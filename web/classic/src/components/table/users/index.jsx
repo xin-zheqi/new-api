@@ -28,6 +28,7 @@ import EditUserModal from './modals/EditUserModal';
 import { useUsersData } from '../../../hooks/users/useUsersData';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { createCardProPagination } from '../../../helpers/utils';
+import '../../../styles/enterprise-users.css';
 
 const UsersPage = () => {
   const usersData = useUsersData();
@@ -48,7 +49,6 @@ const UsersPage = () => {
     setFormApi,
     searchUsers,
     loadUsers,
-    activePage,
     pageSize,
     groupOptions,
     loading,
@@ -63,7 +63,7 @@ const UsersPage = () => {
   } = usersData;
 
   return (
-    <>
+    <section className='classic-users-page' aria-labelledby='users-page-title'>
       <AddUserModal
         refresh={refresh}
         visible={showAddUser}
@@ -77,29 +77,31 @@ const UsersPage = () => {
         editingUser={editingUser}
       />
 
-      <CardPro
-        type='type1'
-        descriptionArea={
-          <UsersDescription
-            compactMode={compactMode}
-            setCompactMode={setCompactMode}
-            t={t}
-          />
-        }
-        actionsArea={
-          <div className='flex flex-col md:flex-row justify-between items-center gap-2 w-full'>
-            <UsersActions setShowAddUser={setShowAddUser} t={t} />
+      <header className='classic-users-page-header'>
+        <h1 id='users-page-title'>{t('用户管理')}</h1>
+        <UsersActions setShowAddUser={setShowAddUser} t={t} />
+      </header>
 
+      <CardPro
+        className='classic-users-panel'
+        type='type1'
+        collapseMobileActions={false}
+        searchArea={
+          <div className='classic-users-toolbar'>
             <UsersFilters
               formInitValues={formInitValues}
               setFormApi={setFormApi}
               searchUsers={searchUsers}
               loadUsers={loadUsers}
-              activePage={activePage}
               pageSize={pageSize}
               groupOptions={groupOptions}
               loading={loading}
               searching={searching}
+              t={t}
+            />
+            <UsersDescription
+              compactMode={compactMode}
+              setCompactMode={setCompactMode}
               t={t}
             />
           </div>
@@ -117,7 +119,7 @@ const UsersPage = () => {
       >
         <UsersTable {...usersData} />
       </CardPro>
-    </>
+    </section>
   );
 };
 

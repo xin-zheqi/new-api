@@ -1,0 +1,468 @@
+/*
+Copyright (C) 2025 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+/* The user invoice workflow is scoped separately from administrator processing.
+   Both layouts share the existing eligibility, selection and submission state. */
+.classic-invoice-page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 8px 28px;
+  color: var(--semi-color-text-0);
+}
+
+.classic-invoice-page-header,
+.classic-invoice-page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.classic-invoice-page-header {
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.classic-invoice-page-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-invoice-policy {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0 0 24px;
+  padding: 24px 0;
+  background: var(--semi-color-bg-1);
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-invoice-policy > div {
+  min-width: 0;
+  padding: 0 28px;
+}
+
+.classic-invoice-policy > div + div {
+  border-left: 1px solid var(--semi-color-border);
+}
+
+.classic-invoice-policy dt {
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.classic-invoice-policy dd {
+  margin: 12px 0 0;
+  font-size: 24px;
+  line-height: 1.4;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.classic-invoice-policy dd > span {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--semi-color-text-2);
+}
+
+.classic-invoice-surface {
+  min-width: 0;
+  background: var(--semi-color-bg-1);
+  outline: none;
+}
+
+.classic-invoice-section-heading {
+  padding: 24px 28px 18px;
+}
+
+.classic-invoice-section-heading h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.classic-invoice-section-heading h2 > span {
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--semi-color-text-2);
+}
+
+.classic-invoice-section-heading p {
+  margin: 8px 0 0;
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.classic-invoice-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 28px;
+  padding: 0 28px 28px;
+}
+
+.classic-invoice-form label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.classic-invoice-field-wide {
+  grid-column: 1 / -1;
+}
+
+.classic-invoice-form .semi-input-wrapper {
+  height: 38px;
+}
+
+.classic-invoice-character-count {
+  font-size: 13px;
+  color: var(--semi-color-text-2);
+  text-align: right;
+}
+
+.classic-invoice-purchases-heading {
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.classic-invoice-restriction.semi-banner {
+  margin: 0 28px 18px;
+}
+
+.classic-invoice-purchase-table,
+.classic-invoice-history-table {
+  padding: 0 28px;
+}
+
+.classic-invoice-record-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.classic-invoice-page
+  .semi-table-thead
+  > .semi-table-row
+  > .semi-table-row-head {
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-2);
+  font-weight: 500;
+}
+
+.classic-invoice-page
+  .semi-table-tbody
+  > .semi-table-row
+  > .semi-table-row-cell {
+  padding-top: 18px;
+  padding-bottom: 18px;
+  font-size: 14px;
+  background: var(--semi-color-bg-1);
+}
+
+.classic-invoice-record-id {
+  display: inline-block;
+  min-width: 150px;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-invoice-record-id > div {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--semi-color-text-2);
+}
+
+.classic-invoice-title-text,
+.classic-invoice-purchase-title {
+  display: inline-block;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+
+.classic-invoice-page .semi-descriptions-double tbody {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+
+.classic-invoice-page .semi-descriptions-double tr {
+  display: block;
+  min-width: 0;
+}
+
+.classic-invoice-page .semi-descriptions-item {
+  display: block;
+  width: auto;
+  padding-right: 0;
+}
+
+.classic-invoice-page .semi-descriptions-key,
+.classic-invoice-page .semi-descriptions-value {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.classic-invoice-page .semi-descriptions-key {
+  margin-bottom: 5px;
+}
+
+.classic-invoice-page .semi-descriptions-value {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.classic-invoice-submit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 22px 28px;
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.classic-invoice-submit-bar > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 18px;
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+}
+
+.classic-invoice-submit-bar strong {
+  grid-column: 1 / -1;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--semi-color-text-0);
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-invoice-page .semi-empty {
+  padding: 48px 16px;
+}
+
+@media (max-width: 767px) {
+  .classic-invoice-page {
+    padding: 12px 8px 24px;
+  }
+
+  .classic-invoice-page-header {
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .classic-invoice-page-header h1 {
+    font-size: 22px;
+  }
+
+  .classic-invoice-page-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .classic-invoice-page-actions > :first-child {
+    flex: 1;
+  }
+
+  .classic-invoice-policy {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 16px;
+    margin-bottom: 16px;
+  }
+
+  .classic-invoice-policy > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+  }
+
+  .classic-invoice-policy > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--semi-color-border);
+  }
+
+  .classic-invoice-policy dd {
+    margin: 0;
+    font-size: 18px;
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .classic-invoice-section-heading {
+    padding: 20px 16px 16px;
+  }
+
+  .classic-invoice-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 0 16px 24px;
+  }
+
+  .classic-invoice-restriction.semi-banner {
+    margin: 0 16px 16px;
+  }
+
+  .classic-invoice-mobile-record {
+    padding: 18px 16px 20px;
+    border-top: 1px solid var(--semi-color-border);
+  }
+
+  .classic-invoice-mobile-record > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .classic-invoice-mobile-record h3 {
+    margin: 14px 0 16px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .classic-invoice-mobile-record > dl {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 0 16px;
+    font-size: 14px;
+  }
+
+  .classic-invoice-mobile-record > dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .classic-invoice-mobile-record dt {
+    color: var(--semi-color-text-2);
+  }
+
+  .classic-invoice-mobile-record dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .classic-invoice-mobile-record summary {
+    width: fit-content;
+    cursor: pointer;
+    color: var(--semi-color-primary);
+    font-size: 14px;
+  }
+
+  .classic-invoice-mobile-record details[open] > div {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--semi-color-border);
+  }
+
+  .classic-invoice-mobile-record .semi-descriptions-double tbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .classic-invoice-mobile-download {
+    margin-top: 16px;
+  }
+
+  .classic-invoice-pagination.semi-page {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px 12px;
+    border-top: 1px solid var(--semi-color-border);
+  }
+
+  .classic-invoice-purchase-options {
+    padding: 0 16px;
+  }
+
+  .classic-invoice-purchase-option.semi-checkbox {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 0;
+    border-top: 1px solid var(--semi-color-border);
+  }
+
+  .classic-invoice-purchase-option .semi-checkbox-inner-display {
+    margin-top: 3px;
+  }
+
+  .classic-invoice-purchase-option .semi-checkbox-content {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .classic-invoice-purchase-option .semi-checkbox-addon {
+    margin-left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .classic-invoice-purchase-name {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .classic-invoice-purchase-date {
+    font-size: 13px;
+    color: var(--semi-color-text-2);
+  }
+
+  .classic-invoice-purchase-option strong {
+    font-size: 15px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .classic-invoice-submit-bar {
+    padding: 20px 16px;
+  }
+
+  .classic-invoice-submit-bar > .semi-button {
+    width: 100%;
+  }
+}

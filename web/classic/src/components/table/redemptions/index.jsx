@@ -22,11 +22,12 @@ import CardPro from '../../common/ui/CardPro';
 import RedemptionsTable from './RedemptionsTable';
 import RedemptionsActions from './RedemptionsActions';
 import RedemptionsFilters from './RedemptionsFilters';
-import RedemptionsDescription from './RedemptionsDescription';
+import CompactModeToggle from '../../common/ui/CompactModeToggle';
 import EditRedemptionModal from './modals/EditRedemptionModal';
 import { useRedemptionsData } from '../../../hooks/redemptions/useRedemptionsData';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { createCardProPagination } from '../../../helpers/utils';
+import '../../../styles/enterprise-redemptions.css';
 
 const RedemptionsPage = () => {
   const redemptionsData = useRedemptionsData();
@@ -62,7 +63,10 @@ const RedemptionsPage = () => {
   } = redemptionsData;
 
   return (
-    <>
+    <section
+      className='classic-redemption-page'
+      aria-labelledby='redemptions-page-title'
+    >
       <EditRedemptionModal
         refresh={refresh}
         editingRedemption={editingRedemption}
@@ -70,36 +74,37 @@ const RedemptionsPage = () => {
         handleClose={closeEdit}
       />
 
+      <header className='classic-redemption-page-header'>
+        <h1 id='redemptions-page-title'>{t('兑换码管理')}</h1>
+        <RedemptionsActions
+          selectedKeys={selectedKeys}
+          setEditingRedemption={setEditingRedemption}
+          setShowEdit={setShowEdit}
+          batchCopyRedemptions={batchCopyRedemptions}
+          batchDeleteRedemptions={batchDeleteRedemptions}
+          t={t}
+        />
+      </header>
+
       <CardPro
+        className='classic-redemption-panel'
         type='type1'
-        descriptionArea={
-          <RedemptionsDescription
-            compactMode={compactMode}
-            setCompactMode={setCompactMode}
-            t={t}
-          />
-        }
+        collapseMobileActions={false}
         actionsArea={
-          <div className='flex flex-col md:flex-row justify-between items-center gap-2 w-full'>
-            <RedemptionsActions
-              selectedKeys={selectedKeys}
-              setEditingRedemption={setEditingRedemption}
-              setShowEdit={setShowEdit}
-              batchCopyRedemptions={batchCopyRedemptions}
-              batchDeleteRedemptions={batchDeleteRedemptions}
+          <div className='classic-redemption-toolbar'>
+            <RedemptionsFilters
+              formInitValues={formInitValues}
+              setFormApi={setFormApi}
+              searchRedemptions={searchRedemptions}
+              loading={loading}
+              searching={searching}
               t={t}
             />
-
-            <div className='w-full md:w-full lg:w-auto order-1 md:order-2'>
-              <RedemptionsFilters
-                formInitValues={formInitValues}
-                setFormApi={setFormApi}
-                searchRedemptions={searchRedemptions}
-                loading={loading}
-                searching={searching}
-                t={t}
-              />
-            </div>
+            <CompactModeToggle
+              compactMode={compactMode}
+              setCompactMode={setCompactMode}
+              t={t}
+            />
           </div>
         }
         paginationArea={createCardProPagination({
@@ -115,7 +120,7 @@ const RedemptionsPage = () => {
       >
         <RedemptionsTable {...redemptionsData} />
       </CardPro>
-    </>
+    </section>
   );
 };
 

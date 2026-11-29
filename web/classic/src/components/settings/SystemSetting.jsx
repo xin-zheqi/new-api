@@ -31,6 +31,8 @@ import {
   Card,
   Radio,
   Select,
+  Space,
+  Switch,
 } from '@douyinfe/semi-ui';
 const { Text } = Typography;
 import {
@@ -43,6 +45,8 @@ import {
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import CustomOAuthSetting from './CustomOAuthSetting';
+
+const UPSTREAM_RISK_KEY = 'UpstreamRiskRecordingEnabled';
 
 const SystemSetting = () => {
   const { t } = useTranslation();
@@ -122,6 +126,8 @@ const SystemSetting = () => {
   const [originInputs, setOriginInputs] = useState({});
   const [loading, setLoading] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [upstreamRiskEnabled, setUpstreamRiskEnabled] = useState(null);
+  const [savingUpstreamRisk, setSavingUpstreamRisk] = useState(false);
   const formApiRef = useRef(null);
   const [emailDomainWhitelist, setEmailDomainWhitelist] = useState([]);
   const [showPasswordLoginConfirmModal, setShowPasswordLoginConfirmModal] =
@@ -141,6 +147,10 @@ const SystemSetting = () => {
     if (success) {
       let newInputs = {};
       data.forEach((item) => {
+        if (item.key === UPSTREAM_RISK_KEY) {
+          setUpstreamRiskEnabled(toBoolean(item.value));
+          return;
+        }
         switch (item.key) {
           case 'TopupGroupRatio':
             item.value = JSON.stringify(JSON.parse(item.value), null, 2);
@@ -752,6 +762,26 @@ const SystemSetting = () => {
     setShowPasswordLoginConfirmModal(false);
   };
 
+  const updateUpstreamRiskRecording = async (enabled) => {
+    setSavingUpstreamRisk(true);
+    try {
+      const res = await API.put('/api/option/', {
+        key: UPSTREAM_RISK_KEY,
+        value: String(enabled),
+      });
+      if (!res.data.success) {
+        showError(res.data.message || t('更新失败'));
+        return;
+      }
+      setUpstreamRiskEnabled(enabled);
+      showSuccess(t('保存成功'));
+    } catch {
+      showError(t('更新失败'));
+    } finally {
+      setSavingUpstreamRisk(false);
+    }
+  };
+
   return (
     <div>
       {isLoaded ? (
@@ -788,6 +818,22 @@ const SystemSetting = () => {
                   <Button onClick={submitServerAddress}>
                     {t('更新服务器地址')}
                   </Button>
+                </Form.Section>
+              </Card>
+
+              <Card>
+                <Form.Section text={t('Model Safety Alignment')}>
+                  <Space>
+                    <Switch
+                      aria-label={t('Record upstream risk details')}
+                      checked={upstreamRiskEnabled === true}
+                      disabled={
+                        savingUpstreamRisk || upstreamRiskEnabled === null
+                      }
+                      onChange={updateUpstreamRiskRecording}
+                    />
+                    <Text>{t('Record upstream risk details')}</Text>
+                  </Space>
                 </Form.Section>
               </Card>
 

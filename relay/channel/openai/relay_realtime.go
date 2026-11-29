@@ -34,6 +34,7 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 	usage := &dto.RealtimeUsage{}
 	localUsage := &dto.RealtimeUsage{}
 	sumUsage := &dto.RealtimeUsage{}
+	var riskRequests realtimeRiskRequests
 
 	gopool.Go(func() {
 		defer func() {
@@ -68,6 +69,11 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 							info.RealtimeTools = realtimeEvent.Session.Tools
 						}
 					}
+				}
+				if common.IsUpstreamRiskRecordingEnabled() {
+					riskRequests.add(realtimeEvent.EventId, message)
+				} else {
+					riskRequests.clear()
 				}
 
 				textToken, audioToken, err := service.CountTokenRealtime(info, *realtimeEvent, info.UpstreamModelName)
@@ -123,6 +129,15 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 				}
 
 				info.ObserveUpstreamResponseJSON(message)
+				if common.IsUpstreamRiskRecordingEnabled() && realtimeEvent.Type == dto.RealtimeEventTypeError {
+					if matched, _ := service.DetectOpenAICyberPolicy(message); matched {
+						if original := riskRequests.takeRejected(message); original != nil {
+							if observe := service.NewUpstreamRiskWebSocketRequestObserver(c, info, original); observe != nil {
+								observe(message)
+							}
+						}
+					}
+				}
 				if realtimeEvent.Type == dto.RealtimeEventTypeResponseDone {
 					realtimeUsage := realtimeEvent.Response.Usage
 					if realtimeUsage != nil {

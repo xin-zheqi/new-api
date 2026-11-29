@@ -3,14 +3,15 @@ package controller
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestValidateInvoicePDFRejectsIncompleteAndActiveContent(t *testing.T) {
@@ -41,28 +42,23 @@ func TestValidateInvoicePDFRejectsIncompleteAndActiveContent(t *testing.T) {
 	}
 }
 
-func TestSecureInvoicePathAndDownloadHeaders(t *testing.T) {
+func TestServeInvoicePDFFromStoredBlob(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	originalDir := invoiceStorageDir
-	invoiceStorageDir = filepath.Join(t.TempDir(), "invoices")
-	t.Cleanup(func() { invoiceStorageDir = originalDir })
-	require.NoError(t, os.MkdirAll(invoiceStorageDir, 0700))
-
-	path := filepath.Join(invoiceStorageDir, "invoice-1-test.pdf")
-	data := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
-	require.NoError(t, os.WriteFile(path, data, 0600))
-	resolved, err := secureInvoicePath(path)
+	originalDB := model.DB
+	t.Cleanup(func() { model.DB = originalDB })
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "invoice-pdf.db")), &gorm.Config{})
 	require.NoError(t, err)
-	assert.Equal(t, path, resolved)
-	_, err = secureInvoicePath(filepath.Join(invoiceStorageDir, "..", "outside.pdf"))
-	require.Error(t, err)
+	model.DB = db
+	require.NoError(t, db.AutoMigrate(&model.StoredBlob{}))
 
+	data := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+	blob, err := model.CreateStoredBlob(db, "invoice_pdf", "application/pdf", data)
+	require.NoError(t, err)
 	recorder := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(recorder)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/user/invoice/1/download", nil)
-	serveInvoicePDF(context, &model.InvoiceApplication{
-		Id: 1, PDFPath: path, PDFName: `unsafe"name.pdf`,
-	})
+	serveInvoicePDF(context, &model.InvoiceApplication{Id: 1, PDFBlobID: blob.ID, PDFName: `unsafe"name.pdf`})
+
 	assert.Equal(t, http.StatusOK, recorder.Code)
 	assert.Equal(t, data, recorder.Body.Bytes())
 	assert.Equal(t, "nosniff", recorder.Header().Get("X-Content-Type-Options"))
@@ -74,27 +70,18 @@ func TestSecureInvoicePathAndDownloadHeaders(t *testing.T) {
 	assert.NotContains(t, recorder.Header().Get("Content-Disposition"), "unsafe")
 }
 
-func TestServeInvoicePDFRejectsSymbolicLinks(t *testing.T) {
+func TestServeInvoicePDFRejectsMissingStoredBlob(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	root := t.TempDir()
-	originalDir := invoiceStorageDir
-	invoiceStorageDir = filepath.Join(root, "invoices")
-	t.Cleanup(func() { invoiceStorageDir = originalDir })
-	require.NoError(t, os.MkdirAll(invoiceStorageDir, 0700))
-
-	outsidePath := filepath.Join(root, "outside.pdf")
-	require.NoError(t, os.WriteFile(outsidePath, []byte("%PDF-1.4\n%%EOF\n"), 0600))
-	linkedPath := filepath.Join(invoiceStorageDir, "invoice-1-linked.pdf")
-	if err := os.Symlink(outsidePath, linkedPath); err != nil {
-		t.Skipf("symbolic links are unavailable: %v", err)
-	}
+	originalDB := model.DB
+	t.Cleanup(func() { model.DB = originalDB })
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "invoice-pdf.db")), &gorm.Config{})
+	require.NoError(t, err)
+	model.DB = db
+	require.NoError(t, db.AutoMigrate(&model.StoredBlob{}))
 
 	recorder := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(recorder)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/user/invoice/1/download", nil)
-	serveInvoicePDF(context, &model.InvoiceApplication{
-		Id: 1, PDFPath: linkedPath, PDFName: "invoice.pdf",
-	})
-	assert.Equal(t, http.StatusNotFound, context.Writer.Status())
-	assert.Empty(t, recorder.Body.Bytes())
+	serveInvoicePDF(context, &model.InvoiceApplication{Id: 1, PDFBlobID: "missing", PDFName: "invoice.pdf"})
+	assert.Equal(t, http.StatusNotFound, recorder.Code)
 }

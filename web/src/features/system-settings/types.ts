@@ -397,6 +397,7 @@ export type BillingSettings = {
 }
 
 export type OperationsSettings = {
+  UpstreamRiskRecordingEnabled: boolean
   RetryTimes: number
   DefaultCollapseSidebar: boolean
   DemoSiteEnabled: boolean

@@ -138,6 +138,10 @@ export function SidebarModulesSection({
       },
     },
     admin: {
+      upstream_risk: {
+        title: t('Upstream risk control'),
+        description: t('Review upstream risk records'),
+      },
       channel: {
         title: t('Channels'),
         description: t('Configure upstream providers and routing.'),

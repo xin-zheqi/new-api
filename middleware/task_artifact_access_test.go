@@ -139,6 +139,7 @@ func TestSetUpLoggerNeverWritesTaskArtifactAccess(t *testing.T) {
 
 	router := gin.New()
 	SetUpLogger(router)
+	require.NoError(t, router.SetTrustedProxies(nil))
 	router.GET("/v1/tasks/:key/artifacts/:artifact_key/content", func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
@@ -147,9 +148,43 @@ func TestSetUpLoggerNeverWritesTaskArtifactAccess(t *testing.T) {
 		"/v1/tasks/task-1/artifacts/video/content?access=never-log-this&keep=ok",
 		nil,
 	)
+	request.RemoteAddr = "172.18.0.1:1234"
+	request.Header.Set(common.InternalRealIPHeader, "203.0.113.45")
+	request.Header.Set("X-Forwarded-For", "192.0.2.45")
 	router.ServeHTTP(httptest.NewRecorder(), request)
 
 	assert.False(t, strings.Contains(output.String(), "never-log-this"))
+	assert.Contains(t, output.String(), "203.0.113.45")
+	assert.NotContains(t, output.String(), "172.18.0.1")
+	assert.NotContains(t, output.String(), "192.0.2.45")
+}
+
+func TestTaskArtifactInvalidAttemptsAreLimitedByRealIP(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	previousLimiter := taskArtifactAnonymousLimiter
+	limits := system_setting.LoadTaskArtifactAccessLimits()
+	limits.InvalidRatePerMinute = 1
+	taskArtifactAnonymousLimiter = newTaskArtifactAccessLimiter(limits)
+	t.Cleanup(func() { taskArtifactAnonymousLimiter = previousLimiter })
+
+	router := gin.New()
+	require.NoError(t, router.SetTrustedProxies(nil))
+	router.GET("/v1/tasks/:key/artifacts/:artifact_key/content",
+		TokenOrTaskArtifactAccessAuth("key", "artifact_key"),
+		func(c *gin.Context) { t.Error("invalid capability reached handler") },
+	)
+	path := "/v1/tasks/task-1/artifacts/video/content?access=invalid"
+	for _, testCase := range []struct {
+		peer, ip string
+		status   int
+	}{
+		{"172.18.0.1:1234", "203.0.113.46", http.StatusNotFound},
+		{"172.19.0.1:5678", "203.0.113.46", http.StatusTooManyRequests},
+		{"172.18.0.1:1234", "203.0.113.47", http.StatusNotFound},
+	} {
+		response := performRealIPRateLimitRequest(router, path, testCase.peer, testCase.ip)
+		assert.Equal(t, testCase.status, response.Code, "client=%s", testCase.ip)
+	}
 }
 
 func urlQueryEscape(value string) string {

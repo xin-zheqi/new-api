@@ -42,6 +42,7 @@ class RunnerTests(unittest.TestCase):
         self.config = runner.Config(self.env)
         self.config.prepare()
         self.snapshot_paths = {}
+        self.pg_dump_args = None
         runner.STOPPING = False
 
     def fake_command(self, stage, args, env=None, monitor=True):
@@ -56,6 +57,7 @@ class RunnerTests(unittest.TestCase):
         if args[0] == "psql":
             return "150020\n"
         if args[0] == "pg_dump":
+            self.pg_dump_args = list(args)
             Path(args[args.index("--file") + 1]).write_bytes(b"custom-dump-fixture")
             return ""
         if args[0] == "pg_restore":
@@ -76,7 +78,10 @@ class RunnerTests(unittest.TestCase):
             is_log = len(args) > 2 and args[2].startswith(LOG_SNAPSHOT[:8])
             return json.dumps([{"id": LOG_SNAPSHOT if is_log else SNAPSHOT,
                                 "hostname": self.config.host,
-                                "tags": [self.config.tag, runner.LOG_ROLE if is_log else runner.APP_ROLE],
+                                "tags": ([self.config.tag, runner.LOG_ROLE, runner.log_node_tag(self.config.node_id),
+                                          runner.source_node_tag(self.config.node_id)]
+                                         if is_log else [self.config.tag, runner.APP_ROLE,
+                                                         runner.source_node_tag(self.config.node_id)]),
                                 "paths": self.snapshot_paths.get(LOG_SNAPSHOT if is_log else SNAPSHOT,
                                                                  [str(self.config.source)])}])
         self.fail(f"Unexpected fixture repository command: {stage}")
@@ -95,6 +100,12 @@ class RunnerTests(unittest.TestCase):
             {"BACKUP_TEMP_DIR": str(self.config.state / "temp")},
             {"BACKUP_TEMP_DIR": str(self.config.cache / "temp")},
             {"BACKUP_TEMP_DIR": str(self.root)},
+            {"BACKUP_DB_COMPRESSION": "-1"},
+            {"BACKUP_DB_COMPRESSION": "10"},
+            {"BACKUP_DB_COMPRESSION": "fast"},
+            {"BACKUP_UPLOAD_CONCURRENCY": "0"},
+            {"BACKUP_UPLOAD_CONCURRENCY": "17"},
+            {"BACKUP_UPLOAD_CONCURRENCY": "many"},
         ]
         for override in cases:
             with self.subTest(override=override), self.assertRaises(runner.BackupError):
@@ -171,6 +182,9 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(mapped["RCLONE_CONFIG_S3_REGION"], "us-east-1")
         self.assertEqual(mapped["RCLONE_CONFIG_S3_FORCE_PATH_STYLE"], "true")
         self.assertEqual(mapped["RCLONE_CONFIG_S3_NO_CHECK_BUCKET"], "true")
+        self.assertEqual(mapped["RCLONE_CONFIG_S3_UPLOAD_CONCURRENCY"], "2")
+        tuned = runner.Config(env | {"BACKUP_UPLOAD_CONCURRENCY": "4"}).repository_env()
+        self.assertEqual(tuned["RCLONE_CONFIG_S3_UPLOAD_CONCURRENCY"], "4")
         runner.write_status(config, {"identity": config.identity(), "success_at": runner.utcnow(), "state": "success"})
         self.assertTrue(runner.health(config))
         changed = runner.Config(env | {"BACKUP_S3_ENDPOINT": "https://other-minio.example.com"})
@@ -266,7 +280,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(status["state"], "success")
         self.assertEqual(status["snapshot_id"], SNAPSHOT)
         self.assertEqual(captured["consistency"], "online-uncoordinated")
-        self.assertEqual(captured["format"], 2)
+        self.assertNotIn("format", captured)
+        self.assertIn("--compress=9", self.pg_dump_args)
         self.assertEqual(captured["logs"]["snapshot_id"], LOG_SNAPSHOT)
         self.assertEqual(captured["databases"][0]["sha256"], hashlib.sha256(b"custom-dump-fixture").hexdigest())
         self.assertEqual(list(self.config.state.glob("job-*")), [])
@@ -577,7 +592,7 @@ class RunnerTests(unittest.TestCase):
         args = repository.call_args.args[1]
         self.assertIn("--dry-run", args)
         self.assertNotIn("--prune", args)
-        self.assertEqual(args[args.index("--group-by") + 1], "host,tags")
+        self.assertEqual(args[args.index("--group-by") + 1], "host")
         self.assertEqual(args[args.index("--host") + 1], self.config.host)
         self.assertEqual(args[args.index("--tag") + 1], self.config.tag + "," + runner.APP_ROLE)
         self.assertEqual(args[args.index("--keep-tag") + 1], runner.LOG_ROLE)

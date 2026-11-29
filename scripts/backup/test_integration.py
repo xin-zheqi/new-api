@@ -17,8 +17,8 @@ import time
 from pathlib import Path
 
 
-APP_ROLE = "new-api:application:v2"
-LOG_ROLE = "new-api:logs:v1"
+APP_ROLE = "new-api:application"
+LOG_ROLE = "new-api:logs"
 
 
 def docker(*args, input_text=None, ok=True, timeout=240):
@@ -235,7 +235,7 @@ def main():
         checked(dirname + ": exactly one manifest", len(manifests) == 1)
         manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
         checked(dirname + ": application manifest records the separate log capture",
-                manifest["format"] == 2 and manifest["source"] == "/source"
+                manifest["source"] == "/source"
                 and manifest["logs"]["path"] == "/source/logs" and not manifest["logs"]["missing"]
                 and manifest["logs"]["snapshot_id"] in {item["id"] for item in logs_snapshots()})
         checked(dirname + ": explicit online consistency", manifest["consistency"] == "online-uncoordinated")
@@ -243,7 +243,7 @@ def main():
         application_files = {name: digest for name, digest in expected_files.items() if not name.startswith("logs/")}
         checked(dirname + ": application restore excludes log files",
                 files_digest(target / "source") == application_files and not (target / "source" / "logs").exists())
-        command("restore-logs", manifest["logs"]["snapshot_id"], "/restore/" + dirname + "-logs")
+        command("restore-logs", manifest["logs"]["snapshot_id"], "/restore/" + dirname + "-logs", "--node", env["BACKUP_HOST"])
         expected_logs = {name.removeprefix("logs/"): digest for name, digest in expected_files.items() if name.startswith("logs/")}
         checked(dirname + ": independently restored log files match their capture",
                 files_digest(restore / (dirname + "-logs") / "source" / "logs") == expected_logs
@@ -674,7 +674,8 @@ print(json.dumps({"verified_repository_id": repository_id, "init_calls": init_ca
                 if case["snapshot_id"] is None:
                     continue
                 destination = "/restore/log-history-" + name
-                command("restore-logs", case["snapshot_id"], destination, overrides=log_settings, **log_state)
+                command("restore-logs", case["snapshot_id"], destination, "--node", env["BACKUP_HOST"],
+                        overrides=log_settings, **log_state)
                 restored_logs = restore / ("log-history-" + name) / "source" / "logs"
                 checked(name + ": historical log files restore exactly after pruning",
                         restored_logs.is_dir() and files_digest(restored_logs) == case["expected"])
@@ -684,6 +685,7 @@ print(json.dumps({"verified_repository_id": repository_id, "init_calls": init_ca
                     and not (restore / "log-role-rejected").exists())
             checked("log restore rejects an application snapshot",
                     command("restore-logs", log_cases["recovered"]["main_snapshot"], "/restore/app-role-rejected",
+                            "--node", env["BACKUP_HOST"],
                             overrides=log_settings, ok=False, **log_state).returncode != 0
                     and not (restore / "app-role-rejected").exists())
             command("check", overrides=log_settings, **log_state)

@@ -126,6 +126,65 @@ func TestTokenAuthRejectsMultiGroupAfterUsableGroupRemoved(t *testing.T) {
 	require.Contains(t, recorder.Body.String(), "无权访问 vip 分组")
 }
 
+func TestTokenAuthPreservesUserRestrictionsWithCachedAuthentication(t *testing.T) {
+	db := setupTokenAuthTestDB(t)
+	redisServer, _ := useRateLimitMiniRedis(t)
+	user := model.User{
+		Username: "cached-api-auth-user", Password: "unused-password-hash",
+		Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		Group: "default", AuthVersion: 1,
+	}
+	require.NoError(t, db.Create(&user).Error)
+	token := model.Token{
+		UserId: user.Id, Key: "cachedapiauthkey", Name: "cached-api-token",
+		Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true,
+	}
+	require.NoError(t, db.Create(&token).Error)
+
+	handled := 0
+	router := gin.New()
+	router.GET("/v1/models", TokenAuth(), func(c *gin.Context) {
+		handled++
+		assert.Equal(t, user.Id, c.GetInt("id"))
+		assert.Equal(t, token.Id, c.GetInt("token_id"))
+		c.Status(http.StatusNoContent)
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	request.Header.Set("Authorization", "Bearer sk-"+token.Key)
+
+	// Both a cold lookup and the subsequent cached API request must succeed.
+	for range 2 {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request.Clone(t.Context()))
+		require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+	}
+	require.Equal(t, 2, handled)
+
+	// A restrictive change announced by another node must reject the old
+	// cached identity even while the database still has the previous version.
+	require.NoError(t, model.SetUserAuthVersionFence(user.Id, 2))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request.Clone(t.Context()))
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+	assert.Equal(t, 2, handled)
+
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Updates(map[string]interface{}{
+		"status": common.UserStatusDisabled, "auth_version": 2,
+	}).Error)
+	require.NoError(t, model.PublishUserAuthCache(user.Id))
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, request.Clone(t.Context()))
+	assert.Equal(t, http.StatusForbidden, response.Code)
+	assert.Equal(t, 2, handled)
+
+	// Losing Redis must still read the disabled identity from the database.
+	redisServer.SetError("ERR local Redis fixture unavailable")
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, request.Clone(t.Context()))
+	assert.Equal(t, http.StatusForbidden, response.Code)
+	assert.Equal(t, 2, handled)
+}
+
 func setupDashboardAuthMiddlewareTest(t *testing.T) {
 	t.Helper()
 	previousDB := model.DB

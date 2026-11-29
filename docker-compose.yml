@@ -1,8 +1,11 @@
 # New-API Docker Compose Configuration
 # 
 # Quick Start:
-#   1. docker-compose up -d
-#   2. Access at http://localhost:3000
+#   1. docker compose up -d
+#   2. Start Docker Nginx on this project's new-api-network
+#      (new-api_new-api-network for the existing production project).
+#   3. Proxy to new-api:3000 and backup:8088 from Nginx.
+#      Backend ports are not published on the host.
 #
 # Using MySQL instead of PostgreSQL:
 #   1. Comment out the postgres service and SQL_DSN line 15
@@ -45,8 +48,8 @@ services:
     container_name: new-api
     restart: always
     command: --log-dir /app/logs
-    ports:
-      - "127.0.0.1:3000:3000"
+    expose:
+      - "3000"
     volumes:
       - ./data:/data
       - ./logs:/app/logs
@@ -68,6 +71,9 @@ services:
       - TZ=Asia/Shanghai
       - ERROR_LOG_ENABLED=true # 是否启用错误日志记录 (Whether to enable error log recording)
       - BATCH_UPDATE_ENABLED=true  # 是否启用批量更新 (Whether to enable batch update)
+      # Future application replicas use NODE_TYPE=slave and connect to this same
+      # writable database and Redis over a private network, with matching secrets.
+      - NODE_TYPE=master
       - NODE_NAME=new-api-node-1  # 节点名称，用于审计日志中标识节点身份；多节点/容器部署时建议设置 (Node name used in audit logs; recommended when running multiple instances or in containers)
 #      - STREAMING_TIMEOUT=300  # 流模式无响应超时时间，单位秒，默认120秒，如果出现空补全可以尝试改为更大值 （Streaming timeout in seconds, default is 120s. Increase if experiencing empty completions）
 #      - RELAY_IDLE_CONN_TIMEOUT=90  # Relay HTTP 客户端空闲连接超时时间，单位秒，默认跟随 Go 标准库，设置为0表示不限制 (Relay HTTP client idle keep-alive timeout in seconds, defaults to Go standard library; set 0 to disable)
@@ -104,6 +110,11 @@ services:
     restart: always
     # Fill the raw existing Redis password here, and its URL-encoded form above.
     command: ["redis-server", "--requirepass", "REPLACE_WITH_EXISTING_REDIS_PASSWORD"]
+    # Future remote application replicas: publish only on an existing private/VPN
+    # interface and allow only the intended peers; keep password authentication.
+    # Do not enable this example until 10.77.0.1 is configured on this host.
+#    ports:
+#      - "10.77.0.1:6379:6379"
     networks:
       - new-api-network
 
@@ -120,14 +131,16 @@ services:
       - pg_data:/var/lib/postgresql/data
     networks:
       - new-api-network
+    # Future remote application replicas: use this host's existing private/VPN
+    # IP and restrict access to the intended peers. No public port is needed now.
 #    ports:
-#      - "5432:5432"  # Uncomment if you need to access PostgreSQL from outside Docker
+#      - "10.77.0.1:5432:5432"
 
   # Explicitly enable with --profile backup. Fill settings directly below.
   # Startup reuses a valid repository or initializes a confirmed empty destination.
   backup:
     profiles: ["backup"]
-    image: thefoolishfox1/new-api-backup:20261117-independent-logs
+    image: thefoolishfox1/new-api-backup:latest
     restart: unless-stopped
     init: true
     read_only: true
@@ -137,6 +150,9 @@ services:
     mem_limit: 512m
     pids_limit: 64
     stop_grace_period: 30s
+    # Optional panel is reachable from Docker Nginx, with no host port binding.
+    expose:
+      - "8088"
     tmpfs:
       # Restic temporary packs use the disk-backed /cache volume, not this tmpfs.
       - /tmp:size=64m,mode=1777
@@ -153,6 +169,19 @@ services:
       BACKUP_DATABASES: new-api
       # Include a separate log database on this server if one is configured.
       # BACKUP_DATABASES: "new-api,new-api-log"
+
+      # One service: database and this node's file logs.
+      # In a primary/replica deployment, keep this on the writer only and use
+      # BACKUP_MODE: "logs-only" on every replica.
+      BACKUP_MODE: "database-and-logs"
+      # Keep the same BACKUP_HOST for one deployment and make this unique per node.
+      BACKUP_NODE_ID: new-api-node-1
+      # PostgreSQL data is in the database; leave this false. The current
+      # backup runner still needs a MySQL-specific exporter before MySQL is supported.
+      # Set true
+      # only when an external file directory is intentionally part of recovery
+      # (SQLite one-api.db is the exception and needs a dedicated file backup).
+      BACKUP_INCLUDE_DATA: "false"
 
       BACKUP_PASSWORD_FILE: /run/secrets/restic-password
       # First initialization of an empty shared repository uses one bootstrap node.
@@ -173,24 +202,42 @@ services:
       BACKUP_RETRY_DELAY_SECONDS: "10"
       BACKUP_MIN_FREE_MB: "1024"
       BACKUP_MAX_DUMP_MB: "4096"
+      # PostgreSQL custom-format dump compression level (0-9). 9 saves the most space.
+      BACKUP_DB_COMPRESSION: "9"
       BACKUP_MAX_CACHE_MB: "512"
       BACKUP_BW_LIMIT: "8M"
+      # Number of Restic pack uploads rclone may send in parallel.  Increase
+      # only when the object store and container memory can sustain it.
+      BACKUP_UPLOAD_CONCURRENCY: "4"
       # These policies apply only when retention is explicitly invoked.
       BACKUP_KEEP_DAILY: "7"
       BACKUP_KEEP_WEEKLY: "4"
       BACKUP_KEEP_MONTHLY: "6"
       BACKUP_HEALTH_MAX_AGE_HOURS: ""
+      # Read-only web panel in this backup service; no database or extra service.
+      # Fill credentials, then enable. CLI backup/restore commands never start it.
+      PANEL_ENABLED: "false"
+      PANEL_USERNAME: "admin"
+      PANEL_PASSWORD: "REPLACE_WITH_RANDOM_PANEL_PASSWORD"
+      # Set true when accessing the panel through an HTTPS reverse proxy.
+      PANEL_COOKIE_SECURE: "false"
+      PANEL_APP_URL: "http://new-api:3000/api/status"
+      PANEL_REDIS_HOST: "redis"
+      PANEL_REDIS_PORT: "6379"
     volumes:
-      - type: bind
-        source: ./data
-        target: /source/data
-        read_only: true
-        bind: {create_host_path: false}
       - type: bind
         source: ./logs
         target: /source/logs
         read_only: true
         bind: {create_host_path: false}
+      # SQLite deployments may uncomment this and set BACKUP_INCLUDE_DATA=true.
+      # PostgreSQL deployments should leave data out of the backup source.
+      # MySQL requires a database exporter before enabling this backup service.
+      # - type: bind
+      #   source: ./data
+      #   target: /source/data
+      #   read_only: true
+      #   bind: {create_host_path: false}
       - type: bind
         source: ./docker-compose.yml
         target: /source/config/docker-compose.yml
@@ -205,6 +252,7 @@ services:
         bind: {create_host_path: false}
       - backup_state:/state
       - backup_cache:/cache
+      - backup_panel_cache:/panel-cache
     networks:
       - new-api-network
 
@@ -212,6 +260,7 @@ services:
 #    image: mysql:8.2
 #    container_name: mysql
 #    restart: always
+#    command: ["--max-allowed-packet=64M"]  # Required for database-backed PDFs up to 20 MiB
 #    environment:
 #      MYSQL_ROOT_PASSWORD: 123456  # ⚠️ IMPORTANT: Change this password in production!
 #      MYSQL_DATABASE: new-api
@@ -243,9 +292,12 @@ volumes:
   pg_data:
   backup_state:
   backup_cache:
+  backup_panel_cache:
 #  mysql_data:
 #  clickhouse_data:
 
 networks:
   new-api-network:
+    # Compose creates this network; the standalone Nginx container joins it.
+    name: new-api_new-api-network
     driver: bridge

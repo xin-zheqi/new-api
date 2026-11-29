@@ -694,9 +694,27 @@ type GroupStatusTimeline struct {
 }
 
 type groupStatusLogRow struct {
+	ID        int    `gorm:"column:id"`
 	Group     string `gorm:"column:group_name"`
 	Type      int    `gorm:"column:type"`
 	CreatedAt int64  `gorm:"column:created_at"`
+	RequestID string `gorm:"column:request_id"`
+}
+
+func addGroupStatusRow(timelineByGroup map[string]*GroupStatusTimeline, row groupStatusLogRow, startTs, bucketSeconds int64) {
+	timeline := timelineByGroup[row.Group]
+	bucketIndex := int((row.CreatedAt - startTs) / bucketSeconds)
+	if timeline == nil || row.CreatedAt < startTs || bucketIndex >= len(timeline.Buckets) {
+		return
+	}
+	bucket := &timeline.Buckets[bucketIndex]
+	if row.CreatedAt >= bucket.EndTs {
+		return
+	}
+	bucket.Total++
+	if row.Type == LogTypeConsume {
+		bucket.Success++
+	}
 }
 
 func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucketSeconds int64) ([]GroupStatusTimeline, error) {
@@ -740,27 +758,48 @@ func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucket
 		timelineByGroup[group] = &results[len(results)-1]
 	}
 
+	// Find requests relevant to the displayed window, then read their complete
+	// log chains through the request_id index in the same query. Filtering the
+	// outer query by group/time would miscount retries that succeed elsewhere
+	// or finish outside this window. Legacy rows without IDs remain independent.
+	logTypes := []int{LogTypeConsume, LogTypeError}
+	requestIDs := LOG_DB.Table("logs").Select("request_id").
+		Where(logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ? AND request_id <> ''", groups, startTs, endTs, logTypes)
+	requestLogs := LOG_DB.Table("logs").
+		Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
+		Where("type IN ? AND request_id IN (?)", logTypes, requestIDs)
+	legacyLogs := LOG_DB.Table("logs").
+		Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
+		Where("COALESCE(request_id, '') = '' AND "+logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ?", groups, startTs, endTs, logTypes)
+	// Separate branches let the database use request_id and time/group indexes
+	// independently. UNION ALL also preserves distinct legacy rows with no ID.
 	var rows []groupStatusLogRow
-	err := LOG_DB.Table("logs").
-		Select(logGroupCol+" AS group_name, type, created_at").
-		Where(logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ?", groups, startTs, endTs, []int{LogTypeConsume, LogTypeError}).
-		Scan(&rows).Error
+	err := LOG_DB.Raw("? UNION ALL ?", requestLogs, legacyLogs).Scan(&rows).Error
 	if err != nil {
 		common.SysError("failed to query group status timelines: " + err.Error())
 		return nil, errors.New("查询分组状态失败")
 	}
 
+	// Preserve the existing consume/error classification, but count requests
+	// rather than attempts. A consume row supersedes retry errors; otherwise
+	// only the latest error contributes. The outcome determines group and time.
+	outcomes := make(map[string]groupStatusLogRow)
 	for _, row := range rows {
-		timeline := timelineByGroup[row.Group]
-		bucketIndex := int((row.CreatedAt - startTs) / bucketSeconds)
-		if timeline == nil || bucketIndex < 0 || bucketIndex >= len(timeline.Buckets) {
+		if row.RequestID == "" {
+			addGroupStatusRow(timelineByGroup, row, startTs, bucketSeconds)
 			continue
 		}
-		bucket := &timeline.Buckets[bucketIndex]
-		bucket.Total++
-		if row.Type == LogTypeConsume {
-			bucket.Success++
+		outcome, exists := outcomes[row.RequestID]
+		// SQL IDs order attempts recorded in the same second. ClickHouse IDs
+		// may all be zero; the group tie-break keeps otherwise tied rows stable.
+		later := row.CreatedAt > outcome.CreatedAt || row.CreatedAt == outcome.CreatedAt &&
+			(row.ID > outcome.ID || row.ID == outcome.ID && row.Group > outcome.Group)
+		if !exists || row.Type == LogTypeConsume && outcome.Type != LogTypeConsume || row.Type == outcome.Type && later {
+			outcomes[row.RequestID] = row
 		}
+	}
+	for _, outcome := range outcomes {
+		addGroupStatusRow(timelineByGroup, outcome, startTs, bucketSeconds)
 	}
 
 	for i := range results {
@@ -783,10 +822,27 @@ func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucket
 }
 
 func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
+	return sumUsedQuota(0, startTimestamp, endTimestamp, modelName, username, tokenName, channel, group)
+}
+
+// Self statistics must use the authenticated ID, since usernames may contain
+// wildcard characters or change after older logs were recorded.
+func SumUserUsedQuota(userID int, startTimestamp int64, endTimestamp int64, modelName string, tokenName string, channel int, group string) (Stat, error) {
+	if userID <= 0 {
+		return Stat{}, errors.New("invalid user ID")
+	}
+	return sumUsedQuota(userID, startTimestamp, endTimestamp, modelName, "", tokenName, channel, group)
+}
+
+func sumUsedQuota(userID int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
 	tx := LOG_DB.Table("logs").Select("COALESCE(sum(quota), 0) quota")
 
 	// 为rpm和tpm创建单独的查询
 	rpmTpmQuery := LOG_DB.Table("logs").Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm")
+	if userID > 0 {
+		tx = tx.Where("user_id = ?", userID)
+		rpmTpmQuery = rpmTpmQuery.Where("user_id = ?", userID)
+	}
 
 	if tx, err = applyExplicitLogTextFilter(tx, "username", username); err != nil {
 		return stat, err

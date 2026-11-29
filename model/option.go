@@ -77,6 +77,8 @@ func InitOptionMap() {
 	common.OptionMapRWMutex.Lock()
 	common.OptionMap = make(map[string]string)
 	common.OptionMap[common.ContentAuditOption] = `{"enabled":false,"retention_days":7}`
+	common.OptionMap[common.UpstreamRiskRecordingOption] = "false"
+	common.SetUpstreamRiskRecordingEnabled(false)
 	_ = common.ApplyContentAuditSettings(common.OptionMap[common.ContentAuditOption])
 
 	// 添加原有的系统配置
@@ -319,8 +321,10 @@ func loadOptionsFromDatabase() {
 				continue
 			}
 			value = normalized
-			if value != option.Value {
-				if err := DB.Model(&Option{}).Where(commonKeyCol+" = ?", option.Key).Update("value", value).Error; err != nil {
+			// All nodes use the sanitized value in memory. Only the master
+			// cleans storage, and never overwrites a concurrent admin update.
+			if common.IsMasterNode && value != option.Value {
+				if err := DB.Model(&Option{}).Where(map[string]interface{}{"key": option.Key, "value": option.Value}).Update("value", value).Error; err != nil {
 					common.SysLog("failed to remove legacy content audit secret: " + err.Error())
 				}
 			}
@@ -371,6 +375,12 @@ func SyncOptions(frequency int) {
 }
 
 func validateOptionValue(key string, value string) error {
+	if key == common.UpstreamRiskRecordingOption {
+		if value != "true" && value != "false" {
+			return fmt.Errorf("%s must be true or false", key)
+		}
+		return nil
+	}
 	if key == common.ContentAuditOption {
 		return common.ValidateContentAuditSettings(value)
 	}
@@ -586,6 +596,10 @@ func updateOptionMap(key string, value string) (err error) {
 func updateOptionMapLocked(key string, value string) (err error) {
 	value = normalizeOptionValue(key, value)
 	common.OptionMap[key] = value
+	if key == common.UpstreamRiskRecordingOption {
+		common.SetUpstreamRiskRecordingEnabled(value == "true")
+		return nil
+	}
 	if key == common.ContentAuditOption {
 		return common.ApplyContentAuditSettings(value)
 	}

@@ -215,6 +215,10 @@ func (s *responsesWSSession) runRequest(state *responsesWSCallState, message []b
 		if parseErr != nil {
 			return newResponsesWSInvalidRequestError(parseErr)
 		}
+		// Keep the original client frame, including its envelope, before replacing
+		// the middleware body cache with the normalized HTTP-shaped turn.
+		requestCleanup := service.PrepareUpstreamRiskRequest(c)
+		defer requestCleanup()
 		// Rate-limit middleware may have cached the outer WS envelope. Audit
 		// and relay only the normalized response.create body for this turn.
 		common.CleanupBodyStorage(c)
@@ -374,6 +378,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 		}
 	}
 
+	// Each generation owns its observer, including on an established socket. It
+	// keeps the current turn's request and deduplicates repeated error events.
+	observeRisk := service.NewUpstreamRiskWebSocketObserver(c, info)
 	accumulator := service.NewResponsesUsageAccumulator(info)
 	reasoningRepair := relaycommon.NewResponsesReasoningRepair(info.ReasoningContentRepairActive)
 	info.StreamStatus = relaycommon.NewStreamStatus()
@@ -435,6 +442,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 						}
 						continue
 					}
+					if observeRisk != nil {
+						observeRisk(incoming.body)
+					}
 					if accepted {
 						if rejection.Error != nil {
 							code := ""
@@ -469,6 +479,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 						rejected.StatusCode = http.StatusBadRequest
 					}
 					return rejected
+				}
+				if observeRisk != nil {
+					observeRisk(incoming.body)
 				}
 				if strings.HasPrefix(event.Type, "response.") {
 					if !accepted {

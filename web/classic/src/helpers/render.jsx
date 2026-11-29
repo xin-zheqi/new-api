@@ -138,6 +138,7 @@ export function getLucideIcon(key, selected = false) {
     case 'token_usage':
       return <PieChart {...commonProps} color={iconColor} />;
     case 'content_audit':
+    case 'upstream_risk':
       return <ShieldCheck {...commonProps} color={iconColor} />;
     case 'midjourney':
       return <ImageIcon {...commonProps} color={iconColor} />;

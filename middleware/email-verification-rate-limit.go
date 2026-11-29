@@ -16,9 +16,10 @@ const (
 )
 
 func redisEmailVerificationRateLimiter(c *gin.Context) {
+	clientIP := common.GetClientIP(c)
 	allowed, _, ttlSeconds, err := redisFixedWindowTake(
 		c.Request.Context(),
-		redisIPRateLimitKey(EmailVerificationRateLimitMark, c.ClientIP()),
+		redisIPRateLimitKey(EmailVerificationRateLimitMark, clientIP),
 		EmailVerificationMaxRequests,
 		EmailVerificationDuration,
 	)

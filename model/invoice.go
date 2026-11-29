@@ -82,7 +82,7 @@ type InvoiceApplication struct {
 	TotalAmountMicros int64                    `json:"total_amount_micros" gorm:"type:bigint;not null;default:0"`
 	Currency          string                   `json:"currency" gorm:"type:varchar(8);not null;default:''"`
 	Status            string                   `json:"status" gorm:"type:varchar(32);not null;default:'pending';index;index:idx_invoice_status_created,priority:1"`
-	PDFPath           string                   `json:"-" gorm:"type:text"`
+	PDFBlobID         string                   `json:"-" gorm:"size:36;index"`
 	PDFName           string                   `json:"pdf_name,omitempty" gorm:"type:varchar(255)"`
 	RejectionReason   string                   `json:"rejection_reason,omitempty" gorm:"type:text"`
 	RejectedAt        int64                    `json:"rejected_at" gorm:"bigint"`
@@ -750,7 +750,7 @@ func GetInvoicePDF(id, userId int) (*InvoiceApplication, error) {
 		return nil, ErrInvoiceApplicationNotFound
 	}
 	var application InvoiceApplication
-	query := DB.Select("id", "user_id", "status", "pdf_path", "pdf_name").Where("id = ?", id)
+	query := DB.Select("id", "user_id", "status", "pdf_blob_id", "pdf_name").Where("id = ?", id)
 	if userId > 0 {
 		query = query.Where("user_id = ?", userId)
 	}
@@ -763,15 +763,17 @@ func GetInvoicePDF(id, userId int) (*InvoiceApplication, error) {
 	return &application, nil
 }
 
-func ReplaceInvoicePDF(id int, path, name string) (string, error) {
-	if id <= 0 || path == "" || name == "" {
+// ReplaceInvoicePDFBlob stores a new invoice payload in the shared database
+// and removes the previous blob in the same transaction.
+func ReplaceInvoicePDFBlob(id int, blobID, name string) (string, error) {
+	if id <= 0 || blobID == "" || name == "" {
 		return "", ErrInvoiceApplicationNotFound
 	}
 	allowedStatuses := []string{InvoiceApplicationStatusPending, InvoiceApplicationStatusCompleted}
-	var oldPath string
+	var oldBlobID string
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var application InvoiceApplication
-		if err := lockForUpdate(tx).Select("id", "status", "pdf_path").Where("id = ?", id).First(&application).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "status", "pdf_blob_id").Where("id = ?", id).First(&application).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrInvoiceApplicationNotFound
 			}
@@ -780,25 +782,28 @@ func ReplaceInvoicePDF(id int, path, name string) (string, error) {
 		if application.Status != InvoiceApplicationStatusPending && application.Status != InvoiceApplicationStatusCompleted {
 			return ErrInvoiceApplicationState
 		}
-		oldPath = application.PDFPath
+		oldBlobID = application.PDFBlobID
 		result := tx.Model(&InvoiceApplication{}).Where("id = ? AND status IN ?", id, allowedStatuses).
-			Updates(map[string]interface{}{"pdf_path": path, "pdf_name": name, "updated_at": common.GetTimestamp()})
+			Updates(map[string]interface{}{"pdf_blob_id": blobID, "pdf_name": name, "updated_at": common.GetTimestamp()})
 		if result.Error != nil {
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
 			return ErrInvoiceApplicationState
 		}
+		if oldBlobID != "" && oldBlobID != blobID {
+			return DeleteStoredBlobs(tx, []string{oldBlobID})
+		}
 		return nil
 	})
-	return oldPath, err
+	return oldBlobID, err
 }
 
 func ClearInvoicePDF(id int) (string, error) {
-	var oldPath string
+	var oldBlobID string
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var application InvoiceApplication
-		if err := lockForUpdate(tx).Select("id", "status", "pdf_path").Where("id = ?", id).First(&application).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "status", "pdf_blob_id").Where("id = ?", id).First(&application).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrInvoiceApplicationNotFound
 			}
@@ -807,27 +812,32 @@ func ClearInvoicePDF(id int) (string, error) {
 		if application.Status != InvoiceApplicationStatusPending {
 			return ErrInvoiceApplicationState
 		}
-		oldPath = application.PDFPath
-		if oldPath == "" {
+		oldBlobID = application.PDFBlobID
+		if oldBlobID == "" {
 			return nil
 		}
 		result := tx.Model(&InvoiceApplication{}).Where("id = ? AND status = ?", id, InvoiceApplicationStatusPending).
-			Updates(map[string]interface{}{"pdf_path": "", "pdf_name": "", "updated_at": common.GetTimestamp()})
+			Updates(map[string]interface{}{"pdf_blob_id": "", "pdf_name": "", "updated_at": common.GetTimestamp()})
 		if result.Error != nil {
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
 			return ErrInvoiceApplicationState
 		}
+		if oldBlobID != "" {
+			if err := DeleteStoredBlobs(tx, []string{oldBlobID}); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
-	return oldPath, err
+	return oldBlobID, err
 }
 
 func CompleteInvoiceApplication(id int) error {
 	return DB.Transaction(func(tx *gorm.DB) error {
 		var application InvoiceApplication
-		if err := lockForUpdate(tx).Select("id", "status", "pdf_path").Where("id = ?", id).First(&application).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "status", "pdf_blob_id").Where("id = ?", id).First(&application).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrInvoiceApplicationNotFound
 			}
@@ -836,7 +846,7 @@ func CompleteInvoiceApplication(id int) error {
 		if application.Status != InvoiceApplicationStatusPending {
 			return ErrInvoiceApplicationState
 		}
-		if application.PDFPath == "" {
+		if application.PDFBlobID == "" {
 			return ErrInvoicePDFRequired
 		}
 		now := common.GetTimestamp()
@@ -860,7 +870,7 @@ func RejectInvoiceApplication(id, adminId int, reason string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var oldPath string
+	var oldBlobID string
 	err = DB.Transaction(func(tx *gorm.DB) error {
 		var owner InvoiceApplication
 		if err := tx.Select("user_id").Where("id = ?", id).First(&owner).Error; err != nil {
@@ -874,7 +884,7 @@ func RejectInvoiceApplication(id, adminId int, reason string) (string, error) {
 			return err
 		}
 		var application InvoiceApplication
-		if err := lockForUpdate(tx).Select("id", "status", "pdf_path").Where("id = ?", id).First(&application).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "status", "pdf_blob_id").Where("id = ?", id).First(&application).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrInvoiceApplicationNotFound
 			}
@@ -883,13 +893,13 @@ func RejectInvoiceApplication(id, adminId int, reason string) (string, error) {
 		if application.Status != InvoiceApplicationStatusPending {
 			return ErrInvoiceApplicationState
 		}
-		oldPath = application.PDFPath
+		oldBlobID = application.PDFBlobID
 		now := common.GetTimestamp()
 		result := tx.Model(&InvoiceApplication{}).Where("id = ? AND status = ?", id, InvoiceApplicationStatusPending).
 			Updates(map[string]interface{}{
 				"status": InvoiceApplicationStatusRejected, "rejection_reason": reason,
 				"rejected_at": now, "rejected_by": adminId,
-				"pdf_path": "", "pdf_name": "", "updated_at": now,
+				"pdf_blob_id": "", "pdf_name": "", "updated_at": now,
 			})
 		if result.Error != nil {
 			return result.Error
@@ -897,8 +907,13 @@ func RejectInvoiceApplication(id, adminId int, reason string) (string, error) {
 		if result.RowsAffected != 1 {
 			return ErrInvoiceApplicationState
 		}
+		if oldBlobID != "" {
+			if err := DeleteStoredBlobs(tx, []string{oldBlobID}); err != nil {
+				return err
+			}
+		}
 		return tx.Model(&InvoiceApplicationItem{}).Where("invoice_application_id = ? AND active_slot = ?", id, 1).
 			Update("active_slot", nil).Error
 	})
-	return oldPath, err
+	return oldBlobID, err
 }

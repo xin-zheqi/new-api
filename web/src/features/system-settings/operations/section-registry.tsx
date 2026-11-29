@@ -27,6 +27,7 @@ import { UpdateCheckerSection } from '../maintenance/update-checker-section'
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
 import { InvoiceSettingsSection } from './invoice-settings-section'
+import { ModelSafetyAlignmentSection } from './model-safety-alignment-section'
 
 const OPERATIONS_SECTIONS = [
   {
@@ -38,6 +39,17 @@ const OPERATIONS_SECTIONS = [
           DefaultCollapseSidebar: settings.DefaultCollapseSidebar,
           DemoSiteEnabled: settings.DemoSiteEnabled,
           SelfUseModeEnabled: settings.SelfUseModeEnabled,
+        }}
+      />
+    ),
+  },
+  {
+    id: 'model-safety-alignment',
+    titleKey: 'Model Safety Alignment',
+    build: (settings: OperationsSettings) => (
+      <ModelSafetyAlignmentSection
+        defaultValues={{
+          UpstreamRiskRecordingEnabled: settings.UpstreamRiskRecordingEnabled,
         }}
       />
     ),

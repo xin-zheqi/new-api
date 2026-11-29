@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -121,11 +120,8 @@ func TestValidateTicketImageRejectsWhenDecodeConcurrencyIsFull(t *testing.T) {
 	require.ErrorIs(t, err, errTicketImageBusy)
 }
 
-func TestParseTicketMultipartStoresValidatedImageWithPrivatePermissions(t *testing.T) {
+func TestParseTicketMultipartStoresValidatedImageData(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	originalDir := ticketAttachmentDir
-	ticketAttachmentDir = filepath.Join(t.TempDir(), "ticket-attachments")
-	t.Cleanup(func() { ticketAttachmentDir = originalDir })
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -143,7 +139,7 @@ func TestParseTicketMultipartStoresValidatedImageWithPrivatePermissions(t *testi
 	context, _ := gin.CreateTestContext(httptest.NewRecorder())
 	context.Request = httptest.NewRequest(http.MethodPost, "/api/ticket", &body)
 	context.Request.Header.Set("Content-Type", writer.FormDataContentType())
-	title, content, attachment, storedPath, err := parseTicketMultipart(context, true)
+	title, content, attachment, data, err := parseTicketMultipartData(context, true)
 	require.NoError(t, err)
 	assert.Equal(t, "API request failed", title)
 	assert.Equal(t, "The upstream returned an error.", content)
@@ -151,24 +147,18 @@ func TestParseTicketMultipartStoresValidatedImageWithPrivatePermissions(t *testi
 	assert.Equal(t, "image/png", attachment.MimeType)
 	assert.Equal(t, 4, attachment.Width)
 	assert.Equal(t, 3, attachment.Height)
-	assert.NotContains(t, storedPath, attachment.FileName)
-	info, err := os.Stat(storedPath)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	assert.NotEmpty(t, data)
 }
 
 func TestParseTicketMultipartAcceptsJFIFAndRejectsDisguisedOrOversizedFiles(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	originalDir := ticketAttachmentDir
-	ticketAttachmentDir = filepath.Join(t.TempDir(), "ticket-attachments")
-	t.Cleanup(func() { ticketAttachmentDir = originalDir })
 
 	context := ticketMultipartContext(t, "evidence.jfif", "image/jpeg", encodedTicketImage(t, "jpeg", 3, 2))
-	_, _, attachment, storedPath, err := parseTicketMultipart(context, true)
+	_, _, attachment, data, err := parseTicketMultipartData(context, true)
 	require.NoError(t, err)
 	require.NotNil(t, attachment)
 	assert.Equal(t, "image/jpeg", attachment.MimeType)
-	assert.Equal(t, ".jpg", filepath.Ext(storedPath))
+	assert.NotEmpty(t, data)
 
 	tests := []struct {
 		name     string
@@ -188,7 +178,7 @@ func TestParseTicketMultipartAcceptsJFIFAndRejectsDisguisedOrOversizedFiles(t *t
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			context := ticketMultipartContext(t, test.fileName, test.mimeType, test.data)
-			_, _, _, _, err := parseTicketMultipart(context, true)
+			_, _, _, _, err := parseTicketMultipartData(context, true)
 			var requestError *ticketRequestError
 			require.ErrorAs(t, err, &requestError)
 			assert.Equal(t, test.code, requestError.code)
@@ -249,7 +239,7 @@ func TestParseTicketMultipartRejectsDuplicateAndUnknownFields(t *testing.T) {
 			context, _ := gin.CreateTestContext(httptest.NewRecorder())
 			context.Request = httptest.NewRequest(http.MethodPost, "/api/ticket", &body)
 			context.Request.Header.Set("Content-Type", writer.FormDataContentType())
-			_, _, _, _, err := parseTicketMultipart(context, true)
+			_, _, _, _, err := parseTicketMultipartData(context, true)
 			var requestError *ticketRequestError
 			require.ErrorAs(t, err, &requestError)
 			assert.Equal(t, test.code, requestError.code)
@@ -264,7 +254,7 @@ func TestTicketResponseDoesNotExposeSenderOrStorageIdentifiers(t *testing.T) {
 		Messages: []model.TicketMessage{{
 			Id: 3, SenderId: 99, SenderRole: model.TicketSenderAdmin, Content: "Reply",
 			Attachment: &model.TicketAttachment{
-				Id: 4, UploaderId: 99, StorageName: "server-secret.png", FileName: "evidence.png", MimeType: "image/png", Size: 10,
+				Id: 4, UploaderId: 99, FileName: "evidence.png", MimeType: "image/png", Size: 10,
 			},
 		}},
 	}, true, true)
@@ -284,33 +274,27 @@ func TestDownloadTicketAttachmentEnforcesOwnershipAndSecurityHeaders(t *testing.
 	gin.SetMode(gin.TestMode)
 	originalDB := model.DB
 	originalMainType := common.MainDatabaseType()
-	originalDir := ticketAttachmentDir
 	t.Cleanup(func() {
 		model.DB = originalDB
 		common.SetMainDatabaseType(originalMainType)
-		ticketAttachmentDir = originalDir
 	})
 
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "tickets.db")), &gorm.Config{})
 	require.NoError(t, err)
 	model.DB = db
 	common.SetMainDatabaseType(common.DatabaseTypeSQLite)
-	require.NoError(t, db.AutoMigrate(&model.Ticket{}, &model.TicketMessage{}, &model.TicketAttachment{}))
-	ticketAttachmentDir = filepath.Join(t.TempDir(), "ticket-attachments")
-	require.NoError(t, os.MkdirAll(ticketAttachmentDir, 0700))
+	require.NoError(t, db.AutoMigrate(&model.Ticket{}, &model.TicketMessage{}, &model.TicketAttachment{}, &model.StoredBlob{}))
 
 	data := encodedTicketImage(t, "png", 4, 3)
-	storageName := "8db55d31-f506-48eb-a1f0-9520ce10de49.png"
-	path, err := ticketAttachmentPath(storageName)
+	blob, err := model.CreateStoredBlob(db, "ticket_image", "image/png", data)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(path, data, 0600))
 	ticket := model.Ticket{UserId: 101, Title: "Private ticket", Status: model.TicketStatusWaitingAdmin, MessageCount: 1, LastMessageAt: 1}
 	require.NoError(t, db.Create(&ticket).Error)
 	message := model.TicketMessage{TicketId: ticket.Id, SenderId: 101, SenderRole: model.TicketSenderUser, Content: "Private message"}
 	require.NoError(t, db.Create(&message).Error)
 	attachment := model.TicketAttachment{
 		TicketId: ticket.Id, MessageId: message.Id, UploaderId: 101,
-		StorageName: storageName, FileName: `untrusted"name.png`, MimeType: "image/png",
+		BlobID: blob.ID, FileName: `untrusted"name.png`, MimeType: "image/png",
 		Size: int64(len(data)), Width: 4, Height: 3,
 	}
 	require.NoError(t, db.Create(&attachment).Error)

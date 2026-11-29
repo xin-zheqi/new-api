@@ -113,7 +113,8 @@ func newResponsesWSTestRunner(t *testing.T, token *model.Token) (relay.Responses
 	request := httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
 	request.RemoteAddr = "127.0.0.1:12345"
 	request.Header.Set("Authorization", "Bearer sk-"+token.Key)
-	request.Header.Set("X-Forwarded-For", "203.0.113.8")
+	request.Header.Set("X-Forwarded-For", "192.0.2.8")
+	request.Header.Set(common.InternalRealIPHeader, "203.0.113.8")
 	request.Header.Set("Connection", "Upgrade")
 	request.Header.Set("Upgrade", "websocket")
 	request.Header.Set("Sec-WebSocket-Key", "handshake-key")
@@ -138,12 +139,15 @@ func TestResponsesWSRequestRunnerRefreshesBillingContextAndCleansBody(t *testing
 	// A later upstream header mutation must not replace the client's credential.
 	handshake.Header.Set("Authorization", "Bearer upstream-secret")
 	handshake.Header.Set("X-Forwarded-For", "198.51.100.99")
+	handshake.Header.Set(common.InternalRealIPHeader, "198.51.100.99")
 	var storage common.BodyStorage
 	request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"input":"first"}`))
 	require.Nil(t, runner(request, "ws-first", func(c *gin.Context) *types.NewAPIError {
 		assert.Equal(t, user.Id, c.GetInt("id"))
 		assert.Equal(t, 100, c.GetInt("token_quota"))
 		assert.Equal(t, "203.0.113.8", c.ClientIP())
+		assert.Equal(t, "203.0.113.8", common.GetClientIP(c))
+		assert.Empty(t, c.GetHeader(common.InternalRealIPHeader))
 		assert.Equal(t, "ws-first", c.GetString(common.RequestIdKey))
 		assert.Equal(t, "ws-first", c.Request.Context().Value(common.RequestIdKey))
 		for _, header := range []string{"Connection", "Upgrade", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Extensions", "Sec-WebSocket-Protocol", "Content-Length", "Content-Encoding"} {

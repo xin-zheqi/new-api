@@ -148,14 +148,14 @@ func cacheGetUserBase(userId int) (*UserBase, error) {
 	}
 	var userCache UserBase
 	// Try getting from Redis first
-	err := common.RedisHGetObj(getUserCacheKey(userId), &userCache)
+	values, err := common.RedisHGetObjAndMGet(getUserCacheKey(userId), &userCache, getUserAuthFenceKey(userId), getUserAuthVersionKey(userId))
 	if err != nil {
 		return nil, err
 	}
 	if userCache.Id != userId || userCache.CacheSchema != userCacheSchemaVersion || userCache.AuthVersion <= 0 {
 		return nil, fmt.Errorf("user cache schema is stale")
 	}
-	floor, err := getUserAuthVersionFloor(userId)
+	floor, err := userAuthVersionFloorFromValues(values)
 	if err != nil {
 		return nil, err
 	}

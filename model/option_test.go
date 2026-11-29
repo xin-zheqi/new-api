@@ -282,6 +282,7 @@ func TestOptionReadsWorkAcrossSupportedServerDatabases(t *testing.T) {
 
 			db, err := gorm.Open(testCase.dialector(dsn), &gorm.Config{})
 			require.NoError(t, err)
+			require.False(t, db.Migrator().HasTable(&Option{}), "requires an empty dedicated option test database")
 			require.NoError(t, db.AutoMigrate(&Option{}))
 
 			useOptionTestDB(t, db, testCase.dbType)
@@ -290,7 +291,7 @@ func TestOptionReadsWorkAcrossSupportedServerDatabases(t *testing.T) {
 			require.NoError(t, db.Where(commonKeyCol+" = ?", key).Delete(&Option{}).Error)
 			require.NoError(t, db.Create(&Option{Key: key, Value: "preserved"}).Error)
 			t.Cleanup(func() {
-				require.NoError(t, db.Where(commonKeyCol+" = ?", key).Delete(&Option{}).Error)
+				assert.NoError(t, db.Migrator().DropTable(&Option{}))
 				sqlDB, dbErr := db.DB()
 				if dbErr == nil {
 					require.NoError(t, sqlDB.Close())

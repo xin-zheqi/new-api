@@ -94,20 +94,10 @@ func main() {
 		common.SysLog("memory cache enabled")
 		common.SysLog(fmt.Sprintf("sync frequency: %d seconds", common.SyncFrequency))
 
-		// Add panic recovery and retry for InitChannelCache
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					common.SysLog(fmt.Sprintf("InitChannelCache panic: %v, retrying once", r))
-					// Retry once
-					_, _, fixErr := model.FixAbility()
-					if fixErr != nil {
-						common.FatalLog(fmt.Sprintf("InitChannelCache failed: %s", fixErr.Error()))
-					}
-				}
-			}()
-			model.InitChannelCache()
-		}()
+		if err := initChannelCacheForStartup(); err != nil {
+			common.FatalLog(err)
+			return
+		}
 
 		go model.SyncChannelCache(common.SyncFrequency)
 	}
@@ -261,6 +251,25 @@ func main() {
 	common.SysLog("server exited")
 }
 
+// A replica must never repair the shared routing tables as a side effect of
+// loading its local cache. Fail startup so a partial cache cannot serve traffic.
+func initChannelCacheForStartup() (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if !common.IsMasterNode {
+				err = fmt.Errorf("channel cache initialization failed on slave node: %v; repair channel abilities on the master before restarting", recovered)
+				return
+			}
+			common.SysLog(fmt.Sprintf("InitChannelCache panic: %v, retrying once", recovered))
+			if _, _, fixErr := model.FixAbility(); fixErr != nil {
+				err = fmt.Errorf("InitChannelCache failed: %w", fixErr)
+			}
+		}
+	}()
+	model.InitChannelCache()
+	return nil
+}
+
 func InjectUmamiAnalytics() {
 	analyticsInjectBuilder := &strings.Builder{}
 	if os.Getenv("UMAMI_WEBSITE_ID") != "" {
@@ -334,14 +343,10 @@ func InitResources() error {
 		common.FatalLog("failed to initialize database: " + err.Error())
 		return err
 	}
-	// Move any legacy encrypted audit payloads to the file store before the
-	// server begins accepting requests. New installations have nothing to move;
-	// the operation is retryable and does not decrypt user content.
-	if err := model.MigrateContentAuditDetailsToFiles(context.Background()); err != nil {
-		common.SysError("failed to migrate content audit details to files: " + err.Error())
-	}
-	if err := model.PruneOrphanContentAuditDetails(context.Background()); err != nil {
-		common.SysError("failed to prune orphan content audit details: " + err.Error())
+	if !common.IsMasterNode {
+		if err := model.VerifyPersistentBlobSchema(model.DB); err != nil {
+			return err
+		}
 	}
 	if err = authz.Init(model.DB); err != nil {
 		common.FatalLog("failed to initialize authorization: " + err.Error())
@@ -401,6 +406,7 @@ func InitResources() error {
 		common.SysError("failed to load custom OAuth providers: " + err.Error())
 		// Don't return error, custom OAuth is not critical
 	}
+	oauth.StartCustomProviderSync(time.Duration(common.SyncFrequency) * time.Second)
 
 	service.StartAuthArtifactCleanup()
 

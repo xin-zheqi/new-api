@@ -14,10 +14,11 @@ import (
 
 func setupInvoiceTest(t *testing.T) {
 	t.Helper()
-	require.NoError(t, DB.AutoMigrate(&Option{}, &SubscriptionOrder{}, &InvoiceApplication{}, &InvoiceApplicationItem{}))
+	require.NoError(t, DB.AutoMigrate(&Option{}, &SubscriptionOrder{}, &InvoiceApplication{}, &InvoiceApplicationItem{}, &StoredBlob{}))
 	require.NoError(t, normalizeInvoiceApplicationItemIndex())
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&InvoiceApplicationItem{}).Error)
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&InvoiceApplication{}).Error)
+	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&StoredBlob{}).Error)
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&UserSubscription{}).Error)
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&SubscriptionOrder{}).Error)
 	require.NoError(t, DB.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&SubscriptionPlan{}).Error)
@@ -428,12 +429,14 @@ func TestRejectInvoiceApplicationReleasesSubscriptionsForCorrectedRequest(t *tes
 	require.NoError(t, DB.Create(&admin).Error)
 	application, err := CreateInvoiceApplication(user.Id, GetInvoiceSettings(), invoiceTestInput("Original title"), []int{subscription.Id})
 	require.NoError(t, err)
-	require.NoError(t, DB.Model(&InvoiceApplication{}).Where("id = ?", application.Id).
-		Updates(map[string]interface{}{"pdf_path": "invoices/original.pdf", "pdf_name": "original.pdf"}).Error)
-
-	oldPath, err := RejectInvoiceApplication(application.Id, admin.Id, "  税号不完整，请修正后重新申请。  ")
+	blob, err := CreateStoredBlob(DB, "invoice_pdf", "application/pdf", []byte("original"))
 	require.NoError(t, err)
-	assert.Equal(t, "invoices/original.pdf", oldPath)
+	require.NoError(t, DB.Model(&InvoiceApplication{}).Where("id = ?", application.Id).
+		Updates(map[string]interface{}{"pdf_blob_id": blob.ID, "pdf_name": "original.pdf"}).Error)
+
+	oldBlobID, err := RejectInvoiceApplication(application.Id, admin.Id, "  税号不完整，请修正后重新申请。  ")
+	require.NoError(t, err)
+	assert.Equal(t, blob.ID, oldBlobID)
 
 	var rejected InvoiceApplication
 	require.NoError(t, DB.Preload("Items").First(&rejected, application.Id).Error)
@@ -441,7 +444,7 @@ func TestRejectInvoiceApplicationReleasesSubscriptionsForCorrectedRequest(t *tes
 	assert.Equal(t, "税号不完整，请修正后重新申请。", rejected.RejectionReason)
 	assert.Equal(t, admin.Id, rejected.RejectedBy)
 	assert.NotZero(t, rejected.RejectedAt)
-	assert.Empty(t, rejected.PDFPath)
+	assert.Empty(t, rejected.PDFBlobID)
 	require.Len(t, rejected.Items, 1)
 	assert.Nil(t, rejected.Items[0].ActiveSlot)
 
@@ -465,7 +468,9 @@ func TestCompleteInvoiceApplicationRequiresPDFAndPendingState(t *testing.T) {
 
 	err = CompleteInvoiceApplication(application.Id)
 	require.ErrorIs(t, err, ErrInvoicePDFRequired)
-	_, err = ReplaceInvoicePDF(application.Id, "invoices/completed.pdf", "completed.pdf")
+	completedBlob, err := CreateStoredBlob(DB, "invoice_pdf", "application/pdf", []byte("completed"))
+	require.NoError(t, err)
+	_, err = ReplaceInvoicePDFBlob(application.Id, completedBlob.ID, "completed.pdf")
 	require.NoError(t, err)
 	require.NoError(t, CompleteInvoiceApplication(application.Id))
 
@@ -473,11 +478,13 @@ func TestCompleteInvoiceApplicationRequiresPDFAndPendingState(t *testing.T) {
 	require.NoError(t, DB.First(&completed, application.Id).Error)
 	assert.Equal(t, InvoiceApplicationStatusCompleted, completed.Status)
 	assert.NotZero(t, completed.CompletedAt)
-	oldPath, err := ReplaceInvoicePDF(application.Id, "invoices/replacement.pdf", "replacement.pdf")
+	replacementBlob, err := CreateStoredBlob(DB, "invoice_pdf", "application/pdf", []byte("replacement"))
 	require.NoError(t, err)
-	assert.Equal(t, "invoices/completed.pdf", oldPath)
+	oldBlobID, err := ReplaceInvoicePDFBlob(application.Id, replacementBlob.ID, "replacement.pdf")
+	require.NoError(t, err)
+	assert.Equal(t, completedBlob.ID, oldBlobID)
 	require.NoError(t, DB.First(&completed, application.Id).Error)
-	assert.Equal(t, "invoices/replacement.pdf", completed.PDFPath)
+	assert.Equal(t, replacementBlob.ID, completed.PDFBlobID)
 	assert.Equal(t, "replacement.pdf", completed.PDFName)
 	_, err = ClearInvoicePDF(application.Id)
 	require.ErrorIs(t, err, ErrInvoiceApplicationState)

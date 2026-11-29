@@ -18,6 +18,8 @@ func flushLoop() {
 		if !setting.Enabled {
 			continue
 		}
+		// Every node must persist its own in-memory samples. Only retention
+		// of the shared history is a master-only maintenance operation.
 		flushCompletedBuckets()
 		cleanupExpiredMetrics(setting.RetentionDays)
 	}
@@ -68,7 +70,7 @@ func deleteOldEmptyBucket(k bucketKey, rawKey any) {
 }
 
 func cleanupExpiredMetrics(retentionDays int) {
-	if retentionDays <= 0 {
+	if !common.IsMasterNode || retentionDays <= 0 {
 		return
 	}
 	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour).Unix()

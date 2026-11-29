@@ -33,6 +33,7 @@ class LogArchiveTests(unittest.TestCase):
             "BACKUP_RETRIES": "0",
             "BACKUP_HOST": "archive-fixture",
             "BACKUP_TAG": "application-fixture",
+            "BACKUP_NODE_ID": "primary-1",
         }
         (self.root / "password").write_text("fixture-repository-password\n")
         for name in ("data", "logs", "config"):
@@ -44,7 +45,9 @@ class LogArchiveTests(unittest.TestCase):
         self.work = self.config.state / "job-archived"
         self.receipts = {
             APP_ID: self.receipt(APP_ID, [self.config.tag, runner.APP_ROLE]),
-            LOG_ID: self.receipt(LOG_ID, [self.config.tag, runner.LOG_ROLE], [str(self.config.source / "logs")]),
+            LOG_ID: self.receipt(LOG_ID, [self.config.tag, runner.LOG_ROLE,
+                                         runner.log_node_tag(self.config.node_id)],
+                                 [str(self.config.source / "logs")]),
             UNKNOWN_ID: self.receipt(UNKNOWN_ID, [self.config.tag]),
         }
         self.calls = []
@@ -103,9 +106,55 @@ class LogArchiveTests(unittest.TestCase):
 
 
     def test_reserved_role_names_cannot_be_used_as_the_base_tag(self):
-        for role in (runner.APP_ROLE, runner.LOG_ROLE):
+        for role in (runner.APP_ROLE, runner.LOG_ROLE, runner.log_node_tag("primary-1"),
+                     runner.source_node_tag("primary-1")):
             with self.subTest(role=role), self.assertRaises(runner.BackupError):
                 runner.Config(self.env | {"BACKUP_TAG": role})
+
+    def test_logs_only_archives_a_node_without_database_or_config(self):
+        source_config = self.config.source / "config"
+        for path in source_config.iterdir():
+            path.unlink()
+        source_config.rmdir()
+        config = runner.Config(self.env | {"BACKUP_MODE": "logs-only", "BACKUP_NODE_ID": "replica-2"})
+        config.prepare()
+        captured = {}
+        job = runner.Job(config)
+        with mock.patch.object(job, "ensure_repository", return_value="d" * 64), \
+                mock.patch.object(job, "backup_snapshot", side_effect=lambda stage, paths, tags, exclude=():
+                    (captured.update(stage=stage, paths=paths, tags=tags) or (LOG_ID, {"snapshot_id": LOG_ID}))), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(job.backup())
+        self.assertEqual(job.logs_snapshot_id, LOG_ID)
+        self.assertIsNone(job.application_snapshot_id)
+        self.assertIn(runner.log_node_tag("replica-2"), captured["tags"])
+        self.assertIn(runner.source_node_tag("replica-2"), captured["tags"])
+        self.assertNotIn(runner.APP_ROLE, captured["tags"])
+
+    def test_database_only_does_not_read_or_upload_logs_or_data(self):
+        config = runner.Config(self.env | {"BACKUP_MODE": "database-only", "BACKUP_INCLUDE_DATA": "false"})
+        config.prepare()
+        captured = {}
+        job = runner.Job(config)
+        original_lstat = Path.lstat
+
+        def deny_log_access(path, *args, **kwargs):
+            if path == config.source / "logs":
+                raise PermissionError("database-only must not inspect logs")
+            return original_lstat(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "lstat", side_effect=deny_log_access, autospec=True), \
+                mock.patch.object(job, "command", side_effect=self.export_command), \
+                mock.patch.object(job, "ensure_repository", return_value="d" * 64), \
+                mock.patch.object(job, "backup_snapshot", side_effect=lambda stage, paths, tags, exclude=():
+                    (captured.update(stage=stage, paths=paths, tags=tags) or (APP_ID, {"snapshot_id": APP_ID}))), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(job.backup(), APP_ID)
+        self.assertEqual(job.application_snapshot_id, APP_ID)
+        self.assertEqual(captured["tags"], [config.tag, runner.APP_ROLE, runner.source_node_tag(config.node_id)])
+        self.assertIn(str(config.source / "config"), [str(path) for path in captured["paths"]])
+        self.assertNotIn(str(config.source), [str(path) for path in captured["paths"]])
+        self.assertNotIn(str(config.source / "data"), [str(path) for path in captured["paths"]])
 
 
     def test_receipt_rejects_wrong_prefix_foreign_host_and_foreign_base_tag(self):
@@ -188,14 +237,14 @@ class LogArchiveTests(unittest.TestCase):
 
     def test_unreadable_log_directory_is_not_reported_as_missing_or_success(self):
         logs = self.config.source / "logs"
-        original_stat = Path.stat
+        original_stat = Path.lstat
 
         def denied_stat(path, *args, **kwargs):
             if path == logs:
                 raise PermissionError("fixture access denied")
             return original_stat(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "stat", side_effect=denied_stat, autospec=True), \
+        with mock.patch.object(Path, "lstat", side_effect=denied_stat, autospec=True), \
                 mock.patch.object(runner.Job, "command", side_effect=self.export_command), \
                 mock.patch.object(runner.Job, "ensure_repository", return_value="d" * 64), \
                 mock.patch.object(runner.Job, "backup_snapshot") as snapshots, \
@@ -207,6 +256,7 @@ class LogArchiveTests(unittest.TestCase):
 
     def test_application_restore_is_independent_of_log_archives_and_manifest_contents(self):
         self.receipts.pop(LOG_ID)
+        self.receipts[APP_ID]["tags"].append(runner.source_node_tag("former-writer"))
         target = self.root / "application-only"
         result, _ = self.run_cli(["restore-files", APP_ID, str(target)])
         self.assertEqual(result, 0)
@@ -234,8 +284,11 @@ class LogArchiveTests(unittest.TestCase):
             self.calls.clear()
             self.receipts[UNKNOWN_ID] = self.receipt(UNKNOWN_ID, tags, [str(self.config.source / "logs")])
             target = self.root / ("rejected-role-" + str(index))
+            args = [command, UNKNOWN_ID, str(target)]
+            if command == "restore-logs":
+                args.extend(["--node", self.config.node_id])
             with self.subTest(command=command, tags=tags), self.assertRaises(runner.BackupError):
-                self.run_cli([command, UNKNOWN_ID, str(target)])
+                self.run_cli(args)
             self.assertFalse(target.exists())
             self.assertFalse(any(args[0] == "restore" for args in self.calls))
 
@@ -262,9 +315,71 @@ class LogArchiveTests(unittest.TestCase):
             self.receipts[LOG_ID]["paths"] = invalid
             target = self.root / ("invalid-log-path-" + str(index))
             with self.subTest(paths=invalid), self.assertRaises(runner.BackupError):
+                self.run_cli(["restore-logs", LOG_ID, str(target), "--node", self.config.node_id])
+            self.assertFalse(target.exists())
+            self.assertFalse(any(args[0] == "restore" for args in self.calls))
+
+    def test_log_restore_requires_matching_node_identity_before_writing(self):
+        self.receipts[LOG_ID]["tags"] = [self.config.tag, runner.LOG_ROLE, runner.log_node_tag("replica-1")]
+        for node in (None, "replica-2"):
+            self.calls.clear()
+            target = self.root / ("wrong-node-" + (node or "missing"))
+            args = ["restore-logs", LOG_ID, str(target)]
+            if node is not None:
+                args.extend(["--node", node])
+            with self.subTest(node=node), self.assertRaisesRegex(runner.BackupError, "selected node"):
+                self.run_cli(args)
+            self.assertFalse(target.exists())
+            self.assertFalse(any(args[0] == "restore" for args in self.calls))
+
+    def test_explicit_node_allows_intentional_cross_node_log_restore(self):
+        self.receipts[LOG_ID]["tags"] = [self.config.tag, runner.LOG_ROLE, runner.log_node_tag("replica-1")]
+        target = self.root / "replica-logs"
+        result, _ = self.run_cli(["restore-logs", LOG_ID, str(target), "--node", "replica-1"])
+        self.assertEqual(result, 0)
+        restores = [args for args in self.calls if args[0] == "restore"]
+        self.assertEqual(len(restores), 1)
+        self.assertEqual(restores[0][1], LOG_ID)
+        self.assertEqual(restores[0][restores[0].index("--target") + 1], str(target))
+
+    def test_invalid_explicit_node_is_rejected_without_repository_access(self):
+        for node in ("", "../replica", "replica 1"):
+            self.calls.clear()
+            with self.subTest(node=node), self.assertRaisesRegex(runner.BackupError, "valid --node"):
+                self.run_cli(["restore-logs", LOG_ID, str(self.root / "invalid-node"), "--node", node])
+            self.assertEqual(self.calls, [])
+
+    def test_missing_or_ambiguous_snapshot_node_is_rejected_before_restoring(self):
+        for nodes in ([], ["primary-1", "replica-1"], ["primary-1", "primary-1"]):
+            self.calls.clear()
+            self.receipts[LOG_ID]["tags"] = [self.config.tag, runner.LOG_ROLE] + [
+                runner.log_node_tag(node) for node in nodes]
+            target = self.root / "ambiguous-node"
+            with self.subTest(nodes=nodes), self.assertRaisesRegex(runner.BackupError, "unique node identity"):
                 self.run_cli(["restore-logs", LOG_ID, str(target)])
             self.assertFalse(target.exists())
             self.assertFalse(any(args[0] == "restore" for args in self.calls))
+
+    def test_log_restore_rejects_conflicting_source_node_tags_before_downloading(self):
+        for source_nodes in (["replica-1"], ["primary-1", "primary-1"], ["../invalid"]):
+            self.calls.clear()
+            self.receipts[LOG_ID]["tags"] = [self.config.tag, runner.LOG_ROLE,
+                runner.log_node_tag(self.config.node_id)] + [runner.source_node_tag(node) for node in source_nodes]
+            target = self.root / "conflicting-source"
+            with self.subTest(source_nodes=source_nodes), self.assertRaisesRegex(
+                    runner.BackupError, "conflicting source node"):
+                self.run_cli(["restore-logs", LOG_ID, str(target)])
+            self.assertFalse(target.exists())
+            self.assertFalse(any(args[0] == "restore" for args in self.calls))
+
+    def test_logs_only_node_cannot_restore_application_snapshot(self):
+        config = runner.Config(self.env | {"BACKUP_MODE": "logs-only"})
+        job = runner.Job(config)
+        target = self.root / "logs-only-application"
+        with mock.patch.object(job, "restic") as restic, self.assertRaisesRegex(
+                runner.BackupError, "restore-files is disabled"):
+            job.restore_files(APP_ID, str(target))
+        restic.assert_not_called()
 
     def test_snapshot_lists_exclude_unknown_and_dual_roles_and_keep_recovery_separate(self):
         ambiguous = "d" * 64

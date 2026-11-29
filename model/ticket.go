@@ -87,17 +87,17 @@ type TicketMessage struct {
 }
 
 type TicketAttachment struct {
-	Id          int    `json:"id"`
-	TicketId    int    `json:"-" gorm:"index"`
-	MessageId   int    `json:"-" gorm:"uniqueIndex"`
-	UploaderId  int    `json:"-"`
-	StorageName string `json:"-" gorm:"type:varchar(64);not null;uniqueIndex"`
-	FileName    string `json:"file_name" gorm:"type:varchar(255);not null"`
-	MimeType    string `json:"mime_type" gorm:"type:varchar(32);not null"`
-	Size        int64  `json:"size" gorm:"bigint;not null"`
-	Width       int    `json:"width" gorm:"not null"`
-	Height      int    `json:"height" gorm:"not null"`
-	CreatedAt   int64  `json:"-" gorm:"bigint;autoCreateTime"`
+	Id         int    `json:"id"`
+	TicketId   int    `json:"-" gorm:"index"`
+	MessageId  int    `json:"-" gorm:"uniqueIndex"`
+	UploaderId int    `json:"-"`
+	BlobID     string `json:"-" gorm:"size:36;index"`
+	FileName   string `json:"file_name" gorm:"type:varchar(255);not null"`
+	MimeType   string `json:"mime_type" gorm:"type:varchar(32);not null"`
+	Size       int64  `json:"size" gorm:"bigint;not null"`
+	Width      int    `json:"width" gorm:"not null"`
+	Height     int    `json:"height" gorm:"not null"`
+	CreatedAt  int64  `json:"-" gorm:"bigint;autoCreateTime"`
 }
 
 type TicketAdminFilter struct {

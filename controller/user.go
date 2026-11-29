@@ -204,14 +204,14 @@ func setupLoginAtAuthVersion(user *model.User, expectedAuthVersion int64, c *gin
 			user.Id,
 			expectedAuthVersion,
 			loginMethodFromContext(c),
-			c.ClientIP(),
+			common.GetClientIP(c),
 			c.Request.UserAgent(),
 		)
 	} else {
 		bundle, err = service.CreateLoginSession(
 			user.Id,
 			loginMethodFromContext(c),
-			c.ClientIP(),
+			common.GetClientIP(c),
 			c.Request.UserAgent(),
 		)
 	}
@@ -1101,12 +1101,11 @@ func DeleteUser(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
 		return
 	}
-	storageNames, err := model.HardDeleteUserByIdWithTicketAttachments(id)
+	err = model.HardDeleteUserById(id)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	removeTicketAttachmentFiles(storageNames)
 	recordManageAuditFor(c, originUser.Id, "user.delete", map[string]interface{}{
 		"username": originUser.Username,
 		"id":       originUser.Id,
@@ -1127,8 +1126,7 @@ func DeleteSelf(c *gin.Context) {
 		return
 	}
 
-	storageNames, err := model.DeleteUserByIdWithTicketAttachments(id)
-	removeTicketAttachmentFiles(storageNames)
+	err := model.DeleteUserById(id)
 	if err != nil {
 		common.ApiError(c, err)
 		return

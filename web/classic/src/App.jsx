@@ -59,6 +59,7 @@ import IdentityReviews from './pages/IdentityReviews';
 
 const Home = lazy(() => import('./pages/Home'));
 const ContentAudit = lazy(() => import('./pages/ContentAudit'));
+const UpstreamRisk = lazy(() => import('./pages/UpstreamRisk'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const About = lazy(() => import('./pages/About'));
 const UserAgreement = lazy(() => import('./pages/UserAgreement'));
@@ -362,6 +363,16 @@ function App() {
             <PrivateRoute>
               <TokenUsage />
             </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/upstream-risk'
+          element={
+            <AdminRoute>
+              <Suspense fallback={<Loading />}>
+                <UpstreamRisk />
+              </Suspense>
+            </AdminRoute>
           }
         />
         <Route

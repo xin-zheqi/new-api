@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -782,6 +783,10 @@ func EnsureScheduledLotteryRounds() error {
 }
 
 func RefreshLotteryRounds() error {
+	// Shared maintenance belongs to the master; reads on any node stay read-only.
+	if !common.IsMasterNode {
+		return nil
+	}
 	now := common.GetTimestamp()
 	if err := DB.Model(&LotteryRound{}).
 		Where("status = ? AND registration_start <= ? AND registration_end > ?", LotteryRoundStatusPending, now, now).
@@ -944,12 +949,6 @@ func JoinLotteryRound(lotteryId int, userId int) error {
 			Order("registration_start asc").
 			First(&round).Error; err != nil {
 			return ErrLotteryNotOpen
-		}
-		if round.Status == LotteryRoundStatusPending {
-			round.Status = LotteryRoundStatusOpen
-			if err := tx.Save(&round).Error; err != nil {
-				return err
-			}
 		}
 		var existing int64
 		if err := tx.Model(&LotteryEntry{}).Where("round_id = ? AND user_id = ?", round.Id, userId).Count(&existing).Error; err != nil {
@@ -1158,9 +1157,6 @@ func lotteryRechargeRemainingAmount(requiredAmount float64, currentAmount float6
 }
 
 func GetPublicLotteries(userId int, filter LotteryListFilter) ([]LotteryPublicView, error) {
-	if err := RefreshLotteryRounds(); err != nil {
-		return nil, err
-	}
 	var lotteries []Lottery
 	if err := DB.Where("status = ?", LotteryStatusEnabled).Find(&lotteries).Error; err != nil {
 		return nil, err
@@ -1180,9 +1176,6 @@ func GetPublicLotteries(userId int, filter LotteryListFilter) ([]LotteryPublicVi
 }
 
 func GetPublicLottery(lotteryId int, userId int) (*LotteryPublicView, error) {
-	if err := RefreshLotteryRounds(); err != nil {
-		return nil, err
-	}
 	var lottery Lottery
 	if err := DB.Where("id = ? AND status = ?", lotteryId, LotteryStatusEnabled).First(&lottery).Error; err != nil {
 		return nil, ErrLotteryNotFound
@@ -1230,6 +1223,11 @@ func buildLotteryPublicView(tx *gorm.DB, lottery *Lottery, userId int, includeWi
 			return view, nil
 		}
 		return view, err
+	}
+	// Opening registration is time-based, so the UI need not wait for maintenance.
+	// Only project the status; never write a stale round back from a read request.
+	if now := common.GetTimestamp(); round.Status == LotteryRoundStatusPending && round.RegistrationStart <= now && now < round.RegistrationEnd {
+		round.Status = LotteryRoundStatusOpen
 	}
 	view.Round = &round
 	var entries []LotteryEntry
@@ -1325,6 +1323,9 @@ func buildLotteryRoundDetailViews(tx *gorm.DB, rounds []LotteryRound, includeCod
 	detailByRoundID := make(map[int]*LotteryRoundDetailView, len(rounds))
 	for i := range rounds {
 		round := rounds[i]
+		if now := common.GetTimestamp(); round.Status == LotteryRoundStatusPending && round.RegistrationStart <= now && now < round.RegistrationEnd {
+			round.Status = LotteryRoundStatusOpen
+		}
 		roundIDs = append(roundIDs, round.Id)
 		detail := &LotteryRoundDetailView{Round: round}
 		detailByRoundID[round.Id] = detail
@@ -1488,9 +1489,6 @@ func maskLotteryName(name string) string {
 }
 
 func ListAdminLotteries(pageInfo *common.PageInfo, filter LotteryListFilter) ([]LotteryPublicView, int64, error) {
-	if err := RefreshLotteryRounds(); err != nil {
-		return nil, 0, err
-	}
 	query := DB.Model(&Lottery{})
 	if filter.Mode != "" {
 		query = query.Where("mode = ?", filter.Mode)
@@ -1703,17 +1701,22 @@ func GetUserLotteryPrizes(userId int, pageInfo *common.PageInfo) ([]LotteryPrize
 	return prizes, total, nil
 }
 
+var lotteryDrawTaskOnce sync.Once
+
 func StartLotteryDrawTask() {
 	if !common.IsMasterNode {
 		return
 	}
-	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			if err := RefreshLotteryRounds(); err != nil {
-				common.SysLog("lottery refresh failed: " + err.Error())
+	lotteryDrawTaskOnce.Do(func() {
+		go func() {
+			ticker := time.NewTicker(15 * time.Second)
+			defer ticker.Stop()
+			for {
+				if err := RefreshLotteryRounds(); err != nil {
+					common.SysLog("lottery refresh failed: " + err.Error())
+				}
+				<-ticker.C
 			}
-		}
-	}()
+		}()
+	})
 }

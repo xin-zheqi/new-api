@@ -15,7 +15,17 @@ import (
 func SetApiRouter(router *gin.Engine) {
 	apiRouter := router.Group("/api")
 	apiRouter.Use(middleware.RouteTag("api"))
-	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression))
+	compressResponse := gzip.Gzip(gzip.DefaultCompression)
+	apiRouter.Use(func(c *gin.Context) {
+		// Prepared attachments already have an exact content length; ZIPs are
+		// compressed and should not consume CPU on a second gzip pass.
+		switch c.FullPath() {
+		case "/api/upstream-risk/export", "/api/upstream-risk/:id/download":
+			c.Next()
+		default:
+			compressResponse(c)
+		}
+	})
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
@@ -368,6 +378,12 @@ func SetApiRouter(router *gin.Engine) {
 			invoiceAdminRoute.POST("/applications/:id/reject", middleware.CriticalRateLimit(), controller.RejectInvoiceApplication)
 		}
 		logRoute := apiRouter.Group("/log")
+		upstreamRiskRoute := apiRouter.Group("/upstream-risk", middleware.AdminAuth(), middleware.DisableCache())
+		{
+			upstreamRiskRoute.GET("", controller.ListUpstreamRiskRecords)
+			upstreamRiskRoute.GET("/export", middleware.DownloadRateLimit(), controller.ExportUpstreamRiskRecords)
+			upstreamRiskRoute.GET("/:id/download", middleware.DownloadRateLimit(), controller.DownloadUpstreamRiskRecord)
+		}
 		logRoute.GET("/", middleware.AdminAuth(), controller.GetAllLogs)
 		logRoute.GET("/export", middleware.AdminAuth(), controller.ExportAllUsageLogs)
 		logRoute.GET("/stat", middleware.AdminAuth(), controller.GetLogsStat)

@@ -102,7 +102,7 @@ trap 'exit 143' TERM
 
 printf 'Online backup: database, files and Redis are not one atomic snapshot.\n'
 {
-  printf 'format=new-api-compose-backup-v1\nconsistency=online-uncoordinated\n'
+  printf 'consistency=online-uncoordinated\n'
   printf 'started_utc=%s\nhost=%s\ntag=%s\n' "$(date -u +%FT%TZ)" "$BACKUP_HOST" "$BACKUP_TAG"
   printf 'postgres_service=%s\nredis_snapshot=%s\n' "$POSTGRES_SERVICE" "$BACKUP_REDIS"
   printf 'database=%s\n' "${DATABASES[@]}"

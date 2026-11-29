@@ -10,17 +10,16 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	_ "golang.org/x/image/webp"
 )
 
@@ -34,7 +33,6 @@ const (
 	ticketMaxPageSize             = 50
 )
 
-var ticketAttachmentDir = "ticket-attachments"
 var ticketImageDecodeSlots = make(chan struct{}, 2)
 
 var (
@@ -139,38 +137,6 @@ func ticketPageQuery(c *gin.Context) (int, int) {
 	return page, pageSize
 }
 
-func ticketAttachmentPath(storageName string) (string, error) {
-	if storageName == "" || filepath.Base(storageName) != storageName || strings.ContainsAny(storageName, `/\\`) {
-		return "", errors.New("invalid attachment storage name")
-	}
-	root, err := filepath.Abs(ticketAttachmentDir)
-	if err != nil {
-		return "", err
-	}
-	path, err := filepath.Abs(filepath.Join(root, storageName))
-	if err != nil {
-		return "", err
-	}
-	relative, err := filepath.Rel(root, path)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", errors.New("attachment path escapes storage directory")
-	}
-	return path, nil
-}
-
-func removeTicketAttachmentFiles(storageNames []string) {
-	for _, storageName := range storageNames {
-		path, err := ticketAttachmentPath(storageName)
-		if err != nil {
-			common.SysError("invalid ticket attachment path during user deletion: " + err.Error())
-			continue
-		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			common.SysError("failed to remove ticket attachment during user deletion: " + err.Error())
-		}
-	}
-}
-
 func ticketImageFormat(format string) (mimeType, extension string, ok bool) {
 	switch format {
 	case "jpeg":
@@ -209,18 +175,18 @@ func validateTicketImage(data []byte) (format, mimeType, extension string, width
 	return format, mimeType, extension, config.Width, config.Height, nil
 }
 
-func parseTicketMultipart(c *gin.Context, includeTitle bool) (string, string, *model.TicketAttachment, string, error) {
+func parseTicketMultipartData(c *gin.Context, includeTitle bool) (string, string, *model.TicketAttachment, []byte, error) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, ticketRequestMaxBytes)
 	if err := c.Request.ParseMultipartForm(ticketMultipartMemory); err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
-			return "", "", nil, "", &ticketRequestError{status: http.StatusRequestEntityTooLarge, code: "ticket_request_too_large", message: "request must not exceed 6 MiB"}
+			return "", "", nil, nil, &ticketRequestError{status: http.StatusRequestEntityTooLarge, code: "ticket_request_too_large", message: "request must not exceed 6 MiB"}
 		}
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_invalid_multipart", message: "invalid multipart request"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_invalid_multipart", message: "invalid multipart request"}
 	}
 	form := c.Request.MultipartForm
 	if form == nil {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_invalid_multipart", message: "invalid multipart request"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_invalid_multipart", message: "invalid multipart request"}
 	}
 	defer form.RemoveAll()
 
@@ -230,15 +196,15 @@ func parseTicketMultipart(c *gin.Context, includeTitle bool) (string, string, *m
 	}
 	for key, values := range form.Value {
 		if !allowedValues[key] || len(values) != 1 {
-			return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_invalid_fields", message: "invalid ticket fields"}
+			return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_invalid_fields", message: "invalid ticket fields"}
 		}
 	}
 	if len(form.Value["content"]) != 1 || (includeTitle && len(form.Value["title"]) != 1) {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_missing_fields", message: "required ticket fields are missing"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_missing_fields", message: "required ticket fields are missing"}
 	}
 	for key, files := range form.File {
 		if key != "image" || len(files) > 1 {
-			return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_count_invalid", message: "only one image is allowed"}
+			return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_count_invalid", message: "only one image is allowed"}
 		}
 	}
 
@@ -247,51 +213,51 @@ func parseTicketMultipart(c *gin.Context, includeTitle bool) (string, string, *m
 	if includeTitle {
 		title, err = model.NormalizeTicketTitle(form.Value["title"][0])
 		if err != nil {
-			return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_title_invalid", message: "title must be 1 to 120 characters of plain text"}
+			return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_title_invalid", message: "title must be 1 to 120 characters of plain text"}
 		}
 	}
 	content, err := model.NormalizeTicketContent(form.Value["content"][0])
 	if err != nil {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_content_invalid", message: "content must be 1 to 4000 characters of plain text"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_content_invalid", message: "content must be 1 to 4000 characters of plain text"}
 	}
 
 	files := form.File["image"]
 	if len(files) == 0 {
-		return title, content, nil, "", nil
+		return title, content, nil, nil, nil
 	}
 	header := files[0]
 	if header == nil || header.Size < 1 || header.Size > ticketImageMaxBytes {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_size_invalid", message: "image must be between 1 byte and 5 MiB"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_size_invalid", message: "image must be between 1 byte and 5 MiB"}
 	}
 	disposition, dispositionParams, err := mime.ParseMediaType(header.Header.Get("Content-Disposition"))
 	if err != nil || !strings.EqualFold(disposition, "form-data") || dispositionParams["name"] != "image" {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_name_invalid", message: "invalid image file name"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_name_invalid", message: "invalid image file name"}
 	}
 	fileName := strings.TrimSpace(dispositionParams["filename"])
 	if fileName == "" || !utf8.ValidString(fileName) || utf8.RuneCountInString(fileName) > 255 || strings.ContainsAny(fileName, `/\\`) {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_name_invalid", message: "invalid image file name"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_name_invalid", message: "invalid image file name"}
 	}
 	for _, r := range fileName {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
-			return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_name_invalid", message: "invalid image file name"}
+			return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_name_invalid", message: "invalid image file name"}
 		}
 	}
 	originalExtension := strings.ToLower(filepath.Ext(fileName))
 	if originalExtension != ".jpg" && originalExtension != ".jpeg" && originalExtension != ".jfif" && originalExtension != ".png" && originalExtension != ".webp" {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_type_invalid", message: "only JPEG, PNG, and WebP images are supported"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_type_invalid", message: "only JPEG, PNG, and WebP images are supported"}
 	}
 
 	file, err := header.Open()
 	if err != nil {
-		return "", "", nil, "", err
+		return "", "", nil, nil, err
 	}
 	data, readErr := io.ReadAll(io.LimitReader(file, ticketImageMaxBytes+1))
 	closeErr := file.Close()
 	if readErr != nil || closeErr != nil {
-		return "", "", nil, "", errors.New("failed to read image")
+		return "", "", nil, nil, errors.New("failed to read image")
 	}
 	if len(data) < 1 || int64(len(data)) > ticketImageMaxBytes {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_size_invalid", message: "image must be between 1 byte and 5 MiB"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_size_invalid", message: "image must be between 1 byte and 5 MiB"}
 	}
 	format, mimeType, extension, width, height, err := validateTicketImage(data)
 	if err != nil {
@@ -306,41 +272,32 @@ func parseTicketMultipart(c *gin.Context, includeTitle bool) (string, string, *m
 			code = "ticket_image_busy"
 			message = "image processing is busy; try again shortly"
 		}
-		return "", "", nil, "", &ticketRequestError{status: status, code: code, message: message}
+		return "", "", nil, nil, &ticketRequestError{status: status, code: code, message: message}
 	}
 	if (format == "jpeg" && originalExtension != ".jpg" && originalExtension != ".jpeg" && originalExtension != ".jfif") || (format != "jpeg" && originalExtension != extension) {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_extension_mismatch", message: "image extension does not match its content"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_extension_mismatch", message: "image extension does not match its content"}
 	}
 	headerMediaType, _, err := mime.ParseMediaType(header.Header.Get("Content-Type"))
 	if err != nil || !strings.EqualFold(headerMediaType, mimeType) {
-		return "", "", nil, "", &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_mime_mismatch", message: "image content type does not match its content"}
+		return "", "", nil, nil, &ticketRequestError{status: http.StatusBadRequest, code: "ticket_image_mime_mismatch", message: "image content type does not match its content"}
 	}
 
-	if err := os.MkdirAll(ticketAttachmentDir, 0700); err != nil {
-		return "", "", nil, "", err
-	}
-	if err := os.Chmod(ticketAttachmentDir, 0700); err != nil {
-		return "", "", nil, "", err
-	}
-	storageName := uuid.NewString() + extension
-	storedPath, err := ticketAttachmentPath(storageName)
-	if err != nil {
-		return "", "", nil, "", err
-	}
-	destination, err := os.OpenFile(storedPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return "", "", nil, "", err
-	}
-	_, writeErr := io.Copy(destination, bytes.NewReader(data))
-	closeErr = destination.Close()
-	if writeErr != nil || closeErr != nil {
-		_ = os.Remove(storedPath)
-		return "", "", nil, "", errors.New("failed to store image")
-	}
 	return title, content, &model.TicketAttachment{
-		StorageName: storageName, FileName: fileName, MimeType: mimeType,
+		FileName: fileName, MimeType: mimeType,
 		Size: int64(len(data)), Width: width, Height: height,
-	}, storedPath, nil
+	}, data, nil
+}
+
+func storeTicketAttachmentBlob(attachment *model.TicketAttachment, data []byte) (string, error) {
+	if attachment == nil {
+		return "", nil
+	}
+	blob, err := model.CreateStoredBlob(nil, model.StoredBlobKindTicketImage, attachment.MimeType, data)
+	if err != nil {
+		return "", err
+	}
+	attachment.BlobID = blob.ID
+	return blob.ID, nil
 }
 
 func writeTicketRequestError(c *gin.Context, err error) {
@@ -401,16 +358,19 @@ func CreateTicket(c *gin.Context) {
 		writeTicketModelError(c, err)
 		return
 	}
-	title, content, attachment, storedPath, err := parseTicketMultipart(c, true)
+	title, content, attachment, data, err := parseTicketMultipartData(c, true)
+	if err != nil {
+		writeTicketRequestError(c, err)
+		return
+	}
+	blobID, err := storeTicketAttachmentBlob(attachment, data)
 	if err != nil {
 		writeTicketRequestError(c, err)
 		return
 	}
 	ticket, err := model.CreateTicket(c.GetInt("id"), title, content, attachment)
 	if err != nil {
-		if storedPath != "" {
-			_ = os.Remove(storedPath)
-		}
+		_ = model.DeleteStoredBlobs(nil, []string{blobID})
 		writeTicketModelError(c, err)
 		return
 	}
@@ -441,16 +401,19 @@ func ReplyTicket(c *gin.Context) {
 		writeTicketModelError(c, err)
 		return
 	}
-	_, content, attachment, storedPath, err := parseTicketMultipart(c, false)
+	_, content, attachment, data, err := parseTicketMultipartData(c, false)
+	if err != nil {
+		writeTicketRequestError(c, err)
+		return
+	}
+	blobID, err := storeTicketAttachmentBlob(attachment, data)
 	if err != nil {
 		writeTicketRequestError(c, err)
 		return
 	}
 	ticket, err := model.ReplyTicketByUser(ticketId, c.GetInt("id"), content, attachment)
 	if err != nil {
-		if storedPath != "" {
-			_ = os.Remove(storedPath)
-		}
+		_ = model.DeleteStoredBlobs(nil, []string{blobID})
 		writeTicketModelError(c, err)
 		return
 	}
@@ -506,16 +469,19 @@ func ReplyAdminTicket(c *gin.Context) {
 		writeTicketModelError(c, err)
 		return
 	}
-	_, content, attachment, storedPath, err := parseTicketMultipart(c, false)
+	_, content, attachment, data, err := parseTicketMultipartData(c, false)
+	if err != nil {
+		writeTicketRequestError(c, err)
+		return
+	}
+	blobID, err := storeTicketAttachmentBlob(attachment, data)
 	if err != nil {
 		writeTicketRequestError(c, err)
 		return
 	}
 	ticket, err := model.ReplyTicketByAdmin(ticketId, c.GetInt("id"), content, attachment)
 	if err != nil {
-		if storedPath != "" {
-			_ = os.Remove(storedPath)
-		}
+		_ = model.DeleteStoredBlobs(nil, []string{blobID})
 		writeTicketModelError(c, err)
 		return
 	}
@@ -551,47 +517,18 @@ func DownloadTicketAttachment(c *gin.Context) {
 		writeTicketModelError(c, model.ErrTicketNotFound)
 		return
 	}
-	path, err := ticketAttachmentPath(attachment.StorageName)
-	if err != nil {
-		common.SysError("invalid stored ticket attachment path: " + err.Error())
+	if attachment.BlobID == "" {
 		writeTicketModelError(c, model.ErrTicketNotFound)
 		return
 	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != attachment.Size {
+	blob, err := model.GetStoredBlob(nil, attachment.BlobID)
+	if err != nil || blob.Kind != model.StoredBlobKindTicketImage || blob.Size != attachment.Size || int64(len(blob.Data)) != attachment.Size {
 		writeTicketModelError(c, model.ErrTicketNotFound)
 		return
 	}
-	root, rootErr := filepath.EvalSymlinks(ticketAttachmentDir)
-	resolvedPath, pathErr := filepath.EvalSymlinks(path)
-	if rootErr != nil || pathErr != nil {
-		writeTicketModelError(c, model.ErrTicketNotFound)
-		return
-	}
-	root, rootErr = filepath.Abs(root)
-	resolvedPath, pathErr = filepath.Abs(resolvedPath)
-	if rootErr != nil || pathErr != nil {
-		writeTicketModelError(c, model.ErrTicketNotFound)
-		return
-	}
-	relative, err := filepath.Rel(root, resolvedPath)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		writeTicketModelError(c, model.ErrTicketNotFound)
-		return
-	}
-	file, err := os.Open(resolvedPath)
-	if err != nil {
-		writeTicketModelError(c, model.ErrTicketNotFound)
-		return
-	}
-	defer file.Close()
-	config, format, err := image.DecodeConfig(file)
+	config, format, err := image.DecodeConfig(bytes.NewReader(blob.Data))
 	verifiedMime, extension, ok := ticketImageFormat(format)
 	if err != nil || !ok || verifiedMime != attachment.MimeType || config.Width != attachment.Width || config.Height != attachment.Height {
-		writeTicketModelError(c, model.ErrTicketNotFound)
-		return
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		writeTicketModelError(c, model.ErrTicketNotFound)
 		return
 	}
@@ -601,5 +538,5 @@ func DownloadTicketAttachment(c *gin.Context) {
 	c.Header("Content-Security-Policy", "sandbox")
 	c.Header("Cross-Origin-Resource-Policy", "same-origin")
 	c.Header("Cache-Control", "private, no-store")
-	http.ServeContent(c.Writer, c.Request, fmt.Sprintf("ticket-image%s", extension), info.ModTime(), file)
+	http.ServeContent(c.Writer, c.Request, fmt.Sprintf("ticket-image%s", extension), time.Time{}, bytes.NewReader(blob.Data))
 }

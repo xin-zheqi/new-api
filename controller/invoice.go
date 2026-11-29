@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,7 +18,6 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 type invoiceApplicationRequest struct {
@@ -54,8 +52,6 @@ const (
 	invoiceDefaultPageSize                  = 20
 	invoiceMaxPageSize                      = 100
 )
-
-var invoiceStorageDir = "invoices"
 
 type invoiceApplicationUserResponse struct {
 	Id          int    `json:"id"`
@@ -360,44 +356,6 @@ func UpdateInvoiceSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
 }
 
-func invoiceApplicationPath(id int) string {
-	return filepath.Join(invoiceStorageDir, fmt.Sprintf("invoice-%d-%s.pdf", id, uuid.NewString()))
-}
-
-func secureInvoicePath(storedPath string) (string, error) {
-	if storedPath == "" || !strings.EqualFold(filepath.Ext(storedPath), ".pdf") {
-		return "", errors.New("invalid invoice PDF path")
-	}
-	root, err := filepath.Abs(invoiceStorageDir)
-	if err != nil {
-		return "", err
-	}
-	path, err := filepath.Abs(storedPath)
-	if err != nil {
-		return "", err
-	}
-	relative, err := filepath.Rel(root, path)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", errors.New("invoice PDF path escapes storage directory")
-	}
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return "", err
-	}
-	resolvedPath, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
-	}
-	resolvedRelative, err := filepath.Rel(resolvedRoot, resolvedPath)
-	if err != nil || resolvedRelative == ".." || strings.HasPrefix(resolvedRelative, ".."+string(filepath.Separator)) {
-		return "", errors.New("invoice PDF symbolic link escapes storage directory")
-	}
-	if filepath.Clean(relative) != filepath.Clean(resolvedRelative) {
-		return "", errors.New("invoice PDF symbolic links are not allowed")
-	}
-	return path, nil
-}
-
 func normalizeInvoicePDFName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || name != filepath.Base(name) || strings.ContainsAny(name, `/\\`) || !strings.EqualFold(filepath.Ext(name), ".pdf") {
@@ -495,41 +453,6 @@ func pdfHexNibble(value byte) (byte, bool) {
 	}
 }
 
-func storeInvoicePDF(id int, data []byte) (string, error) {
-	if err := os.MkdirAll(invoiceStorageDir, 0700); err != nil {
-		return "", err
-	}
-	if err := os.Chmod(invoiceStorageDir, 0700); err != nil {
-		return "", err
-	}
-	path := invoiceApplicationPath(id)
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return "", err
-	}
-	_, writeErr := file.Write(data)
-	closeErr := file.Close()
-	if writeErr != nil || closeErr != nil {
-		_ = os.Remove(path)
-		return "", errors.New("failed to store invoice PDF")
-	}
-	return path, nil
-}
-
-func removeInvoicePDF(storedPath string) {
-	if storedPath == "" {
-		return
-	}
-	path, err := secureInvoicePath(storedPath)
-	if err != nil {
-		common.SysError("refused to remove invalid invoice PDF path: " + err.Error())
-		return
-	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		common.SysError("failed to remove invoice PDF: " + err.Error())
-	}
-}
-
 func UploadInvoicePDF(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
@@ -595,18 +518,17 @@ func UploadInvoicePDF(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	path, err := storeInvoicePDF(id, data)
+	blob, err := model.CreateStoredBlob(nil, model.StoredBlobKindInvoicePDF, "application/pdf", data)
 	if err != nil {
 		writeInvoiceModelError(c, err)
 		return
 	}
-	oldPath, err := model.ReplaceInvoicePDF(id, path, fileName)
+	_, err = model.ReplaceInvoicePDFBlob(id, blob.ID, fileName)
 	if err != nil {
-		removeInvoicePDF(path)
+		_ = model.DeleteStoredBlobs(nil, []string{blob.ID})
 		writeInvoiceModelError(c, err)
 		return
 	}
-	removeInvoicePDF(oldPath)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "invoice PDF uploaded"})
 }
 
@@ -616,12 +538,11 @@ func DeleteInvoicePDF(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid invoice id"})
 		return
 	}
-	oldPath, err := model.ClearInvoicePDF(id)
+	_, err = model.ClearInvoicePDF(id)
 	if err != nil {
 		writeInvoiceModelError(c, err)
 		return
 	}
-	removeInvoicePDF(oldPath)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "invoice PDF deleted"})
 }
 
@@ -650,7 +571,7 @@ func RejectInvoiceApplication(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid invoice rejection"})
 		return
 	}
-	oldPath, err := model.RejectInvoiceApplication(id, c.GetInt("id"), request.Reason)
+	_, err = model.RejectInvoiceApplication(id, c.GetInt("id"), request.Reason)
 	if err != nil {
 		if model.IsInvoiceRequestError(err) {
 			common.ApiErrorMsg(c, err.Error())
@@ -659,22 +580,10 @@ func RejectInvoiceApplication(c *gin.Context) {
 		}
 		return
 	}
-	removeInvoicePDF(oldPath)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "invoice application rejected"})
 }
 
 func serveInvoicePDF(c *gin.Context, application *model.InvoiceApplication) {
-	path, err := secureInvoicePath(application.PDFPath)
-	if err != nil {
-		common.SysError("invalid stored invoice PDF path: " + err.Error())
-		c.Status(http.StatusNotFound)
-		return
-	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > invoicePDFMaxBytes {
-		c.Status(http.StatusNotFound)
-		return
-	}
 	fileName, err := normalizeInvoicePDFName(application.PDFName)
 	if err != nil {
 		fileName = fmt.Sprintf("invoice-%d.pdf", application.Id)
@@ -684,7 +593,17 @@ func serveInvoicePDF(c *gin.Context, application *model.InvoiceApplication) {
 	c.Header("Cross-Origin-Resource-Policy", "same-origin")
 	c.Header("Cache-Control", "private, no-store")
 	c.Header("Content-Type", "application/pdf")
-	c.FileAttachment(path, fileName)
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fileName}))
+	if application.PDFBlobID == "" {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	blob, err := model.GetStoredBlob(nil, application.PDFBlobID)
+	if err != nil || blob.Kind != model.StoredBlobKindInvoicePDF || blob.MimeType != "application/pdf" || blob.Size <= 0 || blob.Size > invoicePDFMaxBytes || int64(len(blob.Data)) != blob.Size {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	http.ServeContent(c.Writer, c.Request, fileName, time.Time{}, bytes.NewReader(blob.Data))
 }
 
 func DownloadInvoicePDF(c *gin.Context) {
@@ -694,7 +613,7 @@ func DownloadInvoicePDF(c *gin.Context) {
 		return
 	}
 	application, err := model.GetInvoicePDF(id, c.GetInt("id"))
-	if err != nil || application.Status != model.InvoiceApplicationStatusCompleted || application.PDFPath == "" {
+	if err != nil || application.Status != model.InvoiceApplicationStatusCompleted || application.PDFBlobID == "" {
 		c.Status(http.StatusNotFound)
 		return
 	}
@@ -708,7 +627,7 @@ func DownloadAdminInvoicePDF(c *gin.Context) {
 		return
 	}
 	application, err := model.GetInvoicePDF(id, 0)
-	if err != nil || application.PDFPath == "" {
+	if err != nil || application.PDFBlobID == "" {
 		c.Status(http.StatusNotFound)
 		return
 	}

@@ -47,6 +47,7 @@ const routerMap = {
   log: '/console/log',
   token_usage: '/console/token-usage',
   content_audit: '/console/content-audit',
+  upstream_risk: '/console/upstream-risk',
   midjourney: '/console/midjourney',
   setting: '/console/setting',
   about: '/about',
@@ -205,6 +206,12 @@ const SiderBar = ({ onNavigate = () => {} }) => {
 
   const adminItems = useMemo(() => {
     const items = [
+      {
+        text: t('Upstream risk control'),
+        itemKey: 'upstream_risk',
+        to: '/console/upstream-risk',
+        className: isAdmin() ? '' : 'tableHiddle',
+      },
       {
         text: t('渠道管理'),
         itemKey: 'channel',

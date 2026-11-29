@@ -173,6 +173,47 @@ func RedisHGetObj(key string, obj interface{}) error {
 		return fmt.Errorf("key %s not found in Redis", key)
 	}
 
+	return decodeRedisHash(result, obj)
+}
+
+// RedisHGetObjAndMGet reads a hash and a set of string keys in one ordinary
+// pipeline. The commands are still independent (this is not a transaction);
+// the helper only removes a network round trip for callers that need both
+// values. A missing hash remains an error, matching RedisHGetObj.
+func RedisHGetObjAndMGet(key string, obj interface{}, lookupKeys ...string) ([]interface{}, error) {
+	if len(lookupKeys) == 0 {
+		return nil, errors.New("at least one Redis lookup key is required")
+	}
+	if DebugEnabled {
+		SysLog(fmt.Sprintf("Redis pipeline HGETALL/MGET: key=%s, lookup_keys=%d", key, len(lookupKeys)))
+	}
+	ctx := context.Background()
+	pipe := RDB.Pipeline()
+	hashCmd := pipe.HGetAll(ctx, key)
+	valuesCmd := pipe.MGet(ctx, lookupKeys...)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, fmt.Errorf("failed to execute Redis hash/version pipeline: %w", err)
+	}
+	if err := hashCmd.Err(); err != nil {
+		return nil, fmt.Errorf("failed to load hash from Redis: %w", err)
+	}
+	if err := valuesCmd.Err(); err != nil {
+		return nil, fmt.Errorf("failed to load Redis lookup keys: %w", err)
+	}
+	result, err := hashCmd.Result()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load hash from Redis: %w", err)
+	}
+	if len(result) == 0 {
+		return nil, fmt.Errorf("key %s not found in Redis", key)
+	}
+	if err := decodeRedisHash(result, obj); err != nil {
+		return nil, err
+	}
+	return valuesCmd.Result()
+}
+
+func decodeRedisHash(result map[string]string, obj interface{}) error {
 	// Handle both pointer and non-pointer values
 	val := reflect.ValueOf(obj)
 	if val.Kind() != reflect.Ptr {

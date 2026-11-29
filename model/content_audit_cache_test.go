@@ -31,6 +31,7 @@ func auditPolicyCacheFixture(t *testing.T, dialector gorm.Dialector) (*gorm.DB, 
 	connection, err := db.DB()
 	require.NoError(t, err)
 	connection.SetMaxOpenConns(4)
+	require.False(t, db.Migrator().HasTable(&ContentAuditPolicy{}), "requires an empty dedicated audit cache test database")
 	require.NoError(t, db.AutoMigrate(&ContentAuditPolicy{}))
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr(), MaxRetries: -1})
@@ -41,6 +42,7 @@ func auditPolicyCacheFixture(t *testing.T, dialector gorm.Dialector) (*gorm.DB, 
 		assert.NoError(t, client.Close())
 		assert.NoError(t, connection.Close())
 	})
+	t.Cleanup(func() { assert.NoError(t, db.Migrator().DropTable(&ContentAuditPolicy{})) })
 	queries := &atomic.Int32{}
 	require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:count_audit_reads", func(tx *gorm.DB) {
 		if tx.Statement.Table == "content_audit_policies" {

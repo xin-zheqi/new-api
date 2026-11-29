@@ -136,7 +136,15 @@ class LogArchiveTests(unittest.TestCase):
         config.prepare()
         captured = {}
         job = runner.Job(config)
-        with mock.patch.object(job, "command", side_effect=self.export_command), \
+        original_lstat = Path.lstat
+
+        def deny_log_access(path, *args, **kwargs):
+            if path == config.source / "logs":
+                raise PermissionError("database-only must not inspect logs")
+            return original_lstat(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "lstat", side_effect=deny_log_access, autospec=True), \
+                mock.patch.object(job, "command", side_effect=self.export_command), \
                 mock.patch.object(job, "ensure_repository", return_value="d" * 64), \
                 mock.patch.object(job, "backup_snapshot", side_effect=lambda stage, paths, tags, exclude=():
                     (captured.update(stage=stage, paths=paths, tags=tags) or (APP_ID, {"snapshot_id": APP_ID}))), \
@@ -229,14 +237,14 @@ class LogArchiveTests(unittest.TestCase):
 
     def test_unreadable_log_directory_is_not_reported_as_missing_or_success(self):
         logs = self.config.source / "logs"
-        original_stat = Path.stat
+        original_stat = Path.lstat
 
         def denied_stat(path, *args, **kwargs):
             if path == logs:
                 raise PermissionError("fixture access denied")
             return original_stat(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "stat", side_effect=denied_stat, autospec=True), \
+        with mock.patch.object(Path, "lstat", side_effect=denied_stat, autospec=True), \
                 mock.patch.object(runner.Job, "command", side_effect=self.export_command), \
                 mock.patch.object(runner.Job, "ensure_repository", return_value="d" * 64), \
                 mock.patch.object(runner.Job, "backup_snapshot") as snapshots, \

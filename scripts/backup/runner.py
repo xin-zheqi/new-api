@@ -762,12 +762,14 @@ class Job:
         self.ensure_repository()
         logs_path = config.source / "logs"
         captured_at = utcnow()
-        try:
-            logs_stat = logs_path.lstat()
-        except FileNotFoundError:
-            logs_stat = None
-        except OSError:
-            raise BackupError("Cannot access the logs directory") from None
+        logs_stat = None
+        if needs_logs:
+            try:
+                logs_stat = logs_path.lstat()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                raise BackupError("Cannot access the logs directory") from None
         self.logs_snapshot_id = None
         if not needs_logs:
             logs_stat = None

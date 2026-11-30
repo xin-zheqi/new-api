@@ -164,6 +164,68 @@ test('desktop keeps the ticket list and thread visible together', async () => {
   ).not.toBeInTheDocument();
 });
 
+test('an empty desktop inbox hides unused details and offers one available create action', async () => {
+  mobile = false;
+  API.get.mockResolvedValue({
+    data: {
+      success: true,
+      data: { items: [], total: 0, active_ticket_id: 0 },
+    },
+  });
+  render(<TicketCenter />);
+  expect(await screen.findByText('暂无工单记录')).toBeVisible();
+  expect(screen.getByText('请选择一条工单查看详情')).not.toBeVisible();
+  const createActions = screen.getAllByRole('button', { name: '创建工单' });
+  expect(createActions).toHaveLength(1);
+  expect(createActions[0]).toBeEnabled();
+  expect(
+    screen.queryByRole('textbox', { name: '回复工单' }),
+  ).not.toBeInTheDocument();
+});
+
+test('initial list loading keeps creation disabled and does not announce an empty inbox', async () => {
+  let completeList;
+  API.get.mockImplementation(
+    () => new Promise((resolve) => (completeList = resolve)),
+  );
+  render(<TicketCenter />);
+  expect(screen.getByRole('button', { name: '创建工单' })).toBeDisabled();
+  expect(screen.queryByText('暂无工单记录')).not.toBeInTheDocument();
+  await act(async () =>
+    completeList({
+      data: {
+        success: true,
+        data: { items: [], total: 0, active_ticket_id: 0 },
+      },
+    }),
+  );
+  expect(await screen.findByText('暂无工单记录')).toBeVisible();
+  expect(screen.getByRole('button', { name: '创建工单' })).toBeEnabled();
+});
+
+test('a failed list request blocks creation until refreshing successfully recovers the inbox', async () => {
+  API.get.mockResolvedValueOnce({ data: { success: false, code: 'unknown' } });
+  const user = userEvent.setup();
+  render(<TicketCenter />);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '刷新列表' })).toBeEnabled(),
+  );
+  expect(screen.getByRole('button', { name: '创建工单' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: '创建工单' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  API.get.mockResolvedValue({
+    data: {
+      success: true,
+      data: { items: [], total: 0, active_ticket_id: 0 },
+    },
+  });
+  await user.click(screen.getByRole('button', { name: '刷新列表' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '创建工单' })).toBeEnabled(),
+  );
+  expect(await screen.findByText('暂无工单记录')).toBeVisible();
+});
+
 test('on mobile, cancelling the first ticket keeps the empty inbox and clears the abandoned form', async () => {
   API.get.mockResolvedValue({
     data: {

@@ -660,7 +660,7 @@ export const getTokensColumns = ({
       },
     },
     {
-      title: '',
+      title: t('操作'),
       dataIndex: 'operate',
       fixed: 'right',
       render: (text, record, index) =>

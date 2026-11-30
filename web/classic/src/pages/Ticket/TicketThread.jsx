@@ -28,7 +28,14 @@ import {
   Tooltip,
   Typography,
 } from '@douyinfe/semi-ui';
-import { CheckCircle2, RefreshCw, Send, ShieldCheck, User } from 'lucide-react';
+import {
+  CheckCircle2,
+  MessageSquareText,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TicketAttachment, TicketImagePicker } from './TicketImage';
 import {
@@ -79,8 +86,11 @@ const TicketThread = ({
 
   if (!ticket) {
     return (
-      <div className='flex min-h-[360px] items-center justify-center'>
-        <Empty description={t('请选择一条工单查看详情')} />
+      <div className='classic-ticket-empty-thread'>
+        <span className='classic-ticket-empty-thread-icon' aria-hidden='true'>
+          <MessageSquareText size={30} strokeWidth={1.7} />
+        </span>
+        <strong>{t('请选择一条工单查看详情')}</strong>
       </div>
     );
   }

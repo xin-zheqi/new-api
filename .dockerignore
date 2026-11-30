@@ -31,5 +31,6 @@ _tmpdb
 .local-tests
 secrets
 /artifacts/
+/.codex-artifacts/
 /new-api
 !THIRD-PARTY-LICENSES.md

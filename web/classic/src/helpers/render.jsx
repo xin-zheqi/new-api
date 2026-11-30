@@ -84,7 +84,7 @@ import {
   CalendarClock,
   Trophy,
   FileText,
-  Ticket,
+  Headset,
   ShieldCheck,
 } from 'lucide-react';
 import {
@@ -171,7 +171,7 @@ export function getLucideIcon(key, selected = false) {
       return <FileText {...commonProps} color={iconColor} />;
     case 'ticket':
     case 'ticket_admin':
-      return <Ticket {...commonProps} color={iconColor} />;
+      return <Headset {...commonProps} color={iconColor} />;
     case 'setting':
       return <Settings {...commonProps} color={iconColor} />;
     default:

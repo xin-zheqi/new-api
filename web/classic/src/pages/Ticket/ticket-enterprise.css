@@ -23,7 +23,7 @@
 .classic-ticket-list-pane {
   min-width: 0;
   border-right: 1px solid var(--semi-color-border);
-  background: var(--semi-color-bg-0);
+  background: var(--semi-color-bg-1);
 }
 .classic-ticket-list-heading {
   display: flex;
@@ -44,6 +44,58 @@
 }
 .classic-ticket-list {
   min-height: 240px;
+}
+/* Empty lists fill the inbox at every grid breakpoint. */
+.classic-ticket-inbox.classic-ticket-inbox-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.classic-ticket-inbox-empty .classic-ticket-list-pane {
+  border-right: 0;
+}
+.classic-ticket-empty-list,
+.classic-ticket-empty-thread {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--semi-color-text-2);
+  text-align: center;
+}
+.classic-ticket-empty-list {
+  min-height: clamp(280px, 42vh, 420px);
+  flex-direction: column;
+  gap: 12px;
+  padding: 32px 20px;
+}
+.classic-ticket-empty-list strong,
+.classic-ticket-empty-thread strong {
+  color: var(--semi-color-text-1);
+  font-size: 15px;
+  font-weight: 500;
+}
+.classic-ticket-empty-icon,
+.classic-ticket-empty-thread-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--semi-color-text-2);
+  background: var(--semi-color-fill-0);
+}
+.classic-ticket-empty-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+.classic-ticket-empty-thread {
+  min-height: 360px;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px;
+}
+.classic-ticket-empty-thread-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
 }
 .classic-ticket-list-item {
   display: block;

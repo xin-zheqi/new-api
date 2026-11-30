@@ -17,7 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Button,
   Card,
@@ -248,18 +254,21 @@ export default function GroupStatus() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [statusData, setStatusData] = useState(null);
+  const requestInFlight = useRef(false);
 
   const loadStatus = useCallback(
     async (manual = false) => {
+      // Manual refresh and the timer must share one pending query, even when
+      // database latency exceeds the refresh interval.
+      if (requestInFlight.current) return;
+      requestInFlight.current = true;
       if (manual) {
         setRefreshing(true);
       } else {
         setLoading(true);
       }
       try {
-        const res = await API.get('/api/group/status', {
-          disableDuplicate: true,
-        });
+        const res = await API.get('/api/group/status');
         const { success, message, data } = res.data;
         if (!success) {
           showError(message || t('状态数据加载失败'));
@@ -269,6 +278,7 @@ export default function GroupStatus() {
       } catch (error) {
         showError(t('状态数据加载失败'));
       } finally {
+        requestInFlight.current = false;
         setLoading(false);
         setRefreshing(false);
       }
@@ -321,6 +331,7 @@ export default function GroupStatus() {
               type='tertiary'
               onClick={() => loadStatus(true)}
               loading={refreshing}
+              disabled={loading || refreshing}
             >
               {t('刷新')}
             </Button>

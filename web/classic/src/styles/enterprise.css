@@ -374,7 +374,11 @@ body[theme-mode='dark']
   border-bottom-color: var(--semi-color-border);
 }
 
-.classic-table-panel .semi-table-thead > tr > .semi-table-row-head {
+/* Include fixed columns: Semi gives sticky headers a higher-specificity surface. */
+.classic-table-panel
+  .semi-table-thead
+  > .semi-table-row
+  > .semi-table-row-head {
   color: var(--semi-color-text-1);
   background: var(--semi-color-fill-0);
   font-weight: 600;

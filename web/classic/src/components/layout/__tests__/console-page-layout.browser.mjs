@@ -124,7 +124,7 @@ const routes = [
 async function fixture(
   width,
   theme,
-  { height = 1050, rows = 1, passthrough = false } = {},
+  { height = 1050, rows = 1, passthrough = false, tickets = [] } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -264,7 +264,16 @@ async function fixture(
         remaining_applications: 1,
       };
     } else if (endpoint === '/api/ticket/self') {
-      data = { items: [], total: 0, page: 1, page_size: 10 };
+      data = {
+        items: tickets,
+        total: tickets.length,
+        page: 1,
+        page_size: 10,
+        active_ticket_id: tickets.find((ticket) => ticket.status !== 'closed')
+          ?.id,
+      };
+    } else if (/^\/api\/ticket\/\d+$/.test(endpoint)) {
+      data = tickets.find((ticket) => endpoint === `/api/ticket/${ticket.id}`);
     } else if (endpoint === '/api/group/') {
       data = ['default'];
     } else if (endpoint === '/api/channel/models') {
@@ -619,6 +628,214 @@ for (const [width, height] of [
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
+    }
+  });
+}
+
+for (const [width, theme] of [
+  [1440, 'light'],
+  [1024, 'dark'],
+  [390, 'light'],
+  [390, 'dark'],
+]) {
+  test(
+    'token actions at ' +
+      width +
+      'px ' +
+      theme +
+      ': header surface and mobile actions stay intact',
+    async () => {
+      const { context, page, errors } = await fixture(width, theme);
+      try {
+        await page.goto(baseURL + '/console/token');
+        const panel = page.locator('.classic-token-panel');
+        await panel.waitFor({ state: 'visible' });
+        await page
+          .getByText(token.name + ' 1', { exact: true })
+          .first()
+          .waitFor();
+        if (width >= 768) {
+          const header = panel.getByRole('columnheader', {
+            name: '操作',
+            exact: true,
+          });
+          await header.waitFor({ state: 'visible' });
+          const surface = await header.evaluate((element) => {
+            const firstHeader = element.parentElement.querySelector('th');
+            const style = getComputedStyle(element);
+            const bounds = element.getBoundingClientRect();
+            return {
+              background: style.backgroundColor,
+              tableBackground: getComputedStyle(firstHeader).backgroundColor,
+              position: style.position,
+              right: bounds.right,
+            };
+          });
+          assert.equal(surface.position, 'sticky');
+          assert.equal(surface.background, surface.tableBackground);
+          assert(surface.right <= width, 'fixed action header stays in view');
+        } else {
+          const card = panel.locator('.classic-record-card').first();
+          await card.getByText('操作', { exact: true }).waitFor();
+          for (const name of ['聊天', '禁用', '编辑', '删除']) {
+            const action = card.getByRole('button', { name, exact: true });
+            const bounds = await action.boundingBox();
+            assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+          }
+        }
+        assert.deepEqual(errors, []);
+        if (output)
+          await page.screenshot({
+            path: path.join(
+              output,
+              'tokens-actions-' + width + '-' + theme + '.png',
+            ),
+            fullPage: true,
+          });
+      } finally {
+        await context.close();
+      }
+    },
+  );
+}
+
+const supportTicket = {
+  id: 12,
+  title: '模型服务接入与用量核对',
+  status: 'waiting_user',
+  created_at: now - 86400,
+  updated_at: now - 600,
+  last_message_at: now - 600,
+  message_count: 2,
+  messages: [
+    {
+      id: 1,
+      sender_role: 'user',
+      created_at: now - 86400,
+      content: '课题组已完成服务接入，请协助核对本月模型调用的用量记录。',
+    },
+    {
+      id: 2,
+      sender_role: 'admin',
+      created_at: now - 600,
+      content:
+        '已核对令牌和用量记录。请补充需要确认的模型名称及调用时间，我们将继续为您处理。',
+    },
+  ],
+};
+
+for (const [width, theme] of [
+  [1440, 'light'],
+  [1440, 'dark'],
+  [768, 'light'],
+  [390, 'light'],
+  [390, 'dark'],
+]) {
+  test(`ticket inbox at ${width}px ${theme}: empty and populated states preserve actions and usable space`, async () => {
+    for (const populated of [false, true]) {
+      const { context, page, errors } = await fixture(width, theme, {
+        tickets: populated ? [supportTicket] : [],
+      });
+      try {
+        await page.goto(baseURL + '/console/ticket');
+        const inbox = page.locator('.classic-ticket-inbox');
+        await inbox.waitFor({ state: 'visible' });
+        const create = page.getByRole('button', {
+          name: '创建工单',
+          exact: true,
+        });
+        const thread = page.locator('.classic-ticket-thread-pane');
+        if (!populated) {
+          await page.getByText('暂无工单记录', { exact: true }).waitFor();
+          assert.equal(await thread.isVisible(), false);
+          assert.equal(await create.count(), 1);
+          assert.equal(await create.isEnabled(), true);
+          const sizes = await inbox.evaluate((element) => ({
+            width: element.getBoundingClientRect().width,
+            list: element
+              .querySelector('.classic-ticket-list-pane')
+              .getBoundingClientRect().width,
+          }));
+          assert(
+            Math.abs(sizes.width - sizes.list) < 2,
+            'empty inbox uses available width',
+          );
+          await create.click();
+          const dialog = page.getByRole('dialog');
+          await dialog.waitFor({ state: 'visible' });
+          await dialog
+            .getByRole('button', { name: '取消', exact: true })
+            .click();
+          await dialog.waitFor({ state: 'hidden' });
+        } else {
+          const item = page.getByRole('button', {
+            name: new RegExp(supportTicket.title),
+          });
+          await item.waitFor({ state: 'visible' });
+          assert.equal(
+            await create.isEnabled(),
+            false,
+            'active ticket prevents duplicate creation',
+          );
+          if (width < 768) await item.click();
+          await thread.waitFor({ state: 'visible' });
+          await thread
+            .getByRole('heading', { name: supportTicket.title })
+            .waitFor();
+          const reply = thread.getByRole('textbox', { name: '回复工单' });
+          await reply.fill('待补充的模型及调用时间');
+          assert.equal(
+            await thread
+              .getByRole('button', { name: '发送回复', exact: true })
+              .isEnabled(),
+            true,
+          );
+          assert.equal(
+            await thread
+              .getByRole('button', { name: '添加图片', exact: true })
+              .isEnabled(),
+            true,
+          );
+          if (width < 768) {
+            await thread.locator('.classic-ticket-back').click();
+            await item.waitFor({ state: 'visible' });
+            await item.click();
+            assert.equal(
+              await reply.inputValue(),
+              '待补充的模型及调用时间',
+              'mobile navigation preserves draft',
+            );
+          }
+        }
+        const layout = await inbox.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          return {
+            left: bounds.left,
+            right: bounds.right,
+            width: document.documentElement.scrollWidth,
+            viewport: innerWidth,
+          };
+        });
+        assert(
+          layout.left >= 0 && layout.right <= width + 2,
+          JSON.stringify(layout),
+        );
+        assert(
+          layout.width <= layout.viewport + 2,
+          'ticket page has no horizontal overflow',
+        );
+        assert.deepEqual(errors, []);
+        if (output)
+          await page.screenshot({
+            path: path.join(
+              output,
+              `tickets-${populated ? 'conversation' : 'empty'}-${width}-${theme}.png`,
+            ),
+            fullPage: true,
+          });
+      } finally {
+        await context.close();
+      }
     }
   });
 }

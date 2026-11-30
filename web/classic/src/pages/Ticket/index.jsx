@@ -34,6 +34,7 @@ import {
 } from '@douyinfe/semi-ui';
 import {
   ArrowLeft,
+  Headset,
   Eye,
   Plus,
   RefreshCw,
@@ -290,6 +291,7 @@ const UserTicketCenter = () => {
   };
 
   const canCreate = !listLoading && !listError && !creating && !activeTicketId;
+  const emptyInbox = !listLoading && !listError && tickets.length === 0;
   let createTooltip = t('创建新工单');
   if (activeTicketId) {
     createTooltip = t(
@@ -333,7 +335,9 @@ const UserTicketCenter = () => {
 
         {/* One inbox surface keeps the list and conversation related without
             duplicating the thread's status in page-level banners. */}
-        <div className='classic-ticket-inbox'>
+        <div
+          className={`classic-ticket-inbox${emptyInbox ? ' classic-ticket-inbox-empty' : ''}`}
+        >
           <section
             ref={listRef}
             hidden={isMobile && showMobileThread}
@@ -359,9 +363,15 @@ const UserTicketCenter = () => {
               </Tooltip>
             </div>
             <div className='classic-ticket-list'>
-              {!listLoading && tickets.length === 0 ? (
-                <div className='flex min-h-[240px] items-center justify-center p-4'>
-                  <Empty description={t('暂无工单记录')} />
+              {emptyInbox ? (
+                <div className='classic-ticket-empty-list'>
+                  <span
+                    className='classic-ticket-empty-icon'
+                    aria-hidden='true'
+                  >
+                    <Headset size={24} strokeWidth={1.8} />
+                  </span>
+                  <strong>{t('暂无工单记录')}</strong>
                 </div>
               ) : (
                 tickets.map((item) => {
@@ -425,7 +435,7 @@ const UserTicketCenter = () => {
           {/* Keep the thread mounted so mobile navigation preserves its reply draft. */}
           <section
             ref={threadRef}
-            hidden={isMobile && !showMobileThread}
+            hidden={emptyInbox || (isMobile && !showMobileThread)}
             tabIndex={-1}
             aria-label={t('Ticket details')}
             className='classic-ticket-thread-pane'

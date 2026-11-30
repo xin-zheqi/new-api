@@ -117,25 +117,49 @@ export default function Records() {
     {
       title: t('Time'),
       dataIndex: 'created_at',
+      width: 190,
       render: (value) => new Date(value * 1000).toLocaleString(),
     },
-    { title: t('API key name'), dataIndex: 'token_name', ellipsis: true },
-    { title: t('Model'), dataIndex: 'model', ellipsis: true },
+    {
+      title: t('API key name'),
+      dataIndex: 'token_name',
+      ellipsis: true,
+      width: 180,
+    },
+    { title: t('Model'), dataIndex: 'model', ellipsis: true, width: 180 },
     {
       title: t('Action'),
       dataIndex: 'action',
+      width: 100,
       render: (value) => (
         <Tag color={value === 'block' ? 'red' : 'blue'}>{t(value)}</Tag>
       ),
     },
-    { title: t('Matches'), dataIndex: 'match_count' },
-    { title: t('Request ID'), dataIndex: 'request_id', ellipsis: true },
+    { title: t('Matches'), dataIndex: 'match_count', width: 80 },
+    {
+      title: t('Request ID'),
+      dataIndex: 'request_id',
+      ellipsis: true,
+      width: 220,
+    },
     {
       title: t('Actions'),
+      width: 144,
       render: (_, row) => (
         <Space>
-          <Button onClick={() => setSelected(row.id)}>{t('Details')}</Button>
-          <Button type='danger' onClick={() => remove(row.id)}>
+          <Button
+            theme='borderless'
+            size='small'
+            onClick={() => setSelected(row.id)}
+          >
+            {t('Details')}
+          </Button>
+          <Button
+            theme='borderless'
+            size='small'
+            type='danger'
+            onClick={() => remove(row.id)}
+          >
             {t('Delete')}
           </Button>
         </Space>
@@ -143,49 +167,60 @@ export default function Records() {
     },
   ];
   return (
-    <div className='flex flex-col gap-4'>
-      <Space wrap>
-        <Input
-          aria-label={t('Request ID, key name or model')}
-          placeholder={t('Request ID, key name or model')}
-          maxLength={128}
-          style={{ width: 200 }}
-          value={filters.keyword}
-          onChange={(keyword) => setFilters({ ...filters, keyword })}
-        />
-        <Select
-          aria-label={t('Action')}
-          value={filters.action}
-          style={{ width: 120 }}
-          onChange={(action) => setFilters({ ...filters, action })}
-          optionList={[
-            { value: '', label: t('All') },
-            ...['warn', 'replace', 'block'].map((value) => ({
-              value,
-              label: t(value),
-            })),
-          ]}
-        />
-        <DatePicker
-          type='dateTimeRange'
-          value={filters.range}
-          style={{ width: 280 }}
-          onChange={(range) => setFilters({ ...filters, range: range || [] })}
-        />
+    <div className='classic-audit-records'>
+      <div className='classic-audit-filters'>
+        <label className='classic-audit-keyword-filter'>
+          {t('Search')}
+          <Input
+            aria-label={t('Request ID, key name or model')}
+            placeholder={t('Request ID, key name or model')}
+            maxLength={128}
+            value={filters.keyword}
+            onChange={(keyword) => setFilters({ ...filters, keyword })}
+          />
+        </label>
+        <label className='classic-audit-action-filter'>
+          {t('Action')}
+          <Select
+            aria-label={t('Action')}
+            value={filters.action}
+            onChange={(action) => setFilters({ ...filters, action })}
+            optionList={[
+              { value: '', label: t('All') },
+              ...['warn', 'replace', 'block'].map((value) => ({
+                value,
+                label: t(value),
+              })),
+            ]}
+          />
+        </label>
+        <label className='classic-audit-time-filter'>
+          {t('Time')}
+          <DatePicker
+            type='dateTimeRange'
+            aria-label={t('Time')}
+            value={filters.range}
+            onChange={(range) => setFilters({ ...filters, range: range || [] })}
+          />
+        </label>
         <Button theme='solid' onClick={search}>
           {t('Search')}
         </Button>
-        <Button type='danger' onClick={() => remove()}>
+      </div>
+      <div className='classic-audit-record-actions'>
+        <Button type='danger' theme='borderless' onClick={() => remove()}>
           {t('Delete all my records')}
         </Button>
-      </Space>
+      </div>
       <Table
+        className='classic-audit-record-table'
+        size='small'
         rowKey='id'
         dataSource={rows.items}
         columns={columns}
         loading={loading}
         empty={t('No audit records')}
-        scroll={{ x: 1000 }}
+        scroll={{ x: 1094 }}
         pagination={{
           currentPage: page,
           pageSize: 20,
@@ -195,6 +230,7 @@ export default function Records() {
       />
       <SideSheet
         title={t('Match details')}
+        className='classic-audit-details'
         visible={!!selected}
         width={640}
         onCancel={() => setSelected('')}

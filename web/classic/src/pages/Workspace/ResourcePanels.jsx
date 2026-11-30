@@ -120,7 +120,9 @@ export function SubscriptionPanel({ state, onRetry, to }) {
                           t('Subscription #{{id}}', { id: item.id })}
                       </h3>
                       {resetPending ? (
-                        <span>{t('Allowance reset pending')}</span>
+                        <span className='classic-subscription-reset-status'>
+                          {t('Allowance reset pending')}
+                        </span>
                       ) : (
                         <span
                           className={
@@ -201,7 +203,15 @@ export function TokenPanel({ state, onRetry, to }) {
         <h2 id='workspace-tokens-title'>
           {t('API access tokens')}
           {state.data && (
-            <span className='classic-resource-count'>{state.data.total}</span>
+            <span
+              className={`classic-resource-count${
+                String(state.data.total).length > 2
+                  ? ' classic-resource-count-wide'
+                  : ''
+              }`}
+            >
+              {state.data.total}
+            </span>
           )}
         </h2>
         <Link to={to}>

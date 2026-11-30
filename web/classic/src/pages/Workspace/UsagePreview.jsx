@@ -37,6 +37,10 @@ const RANGES = [
   '2592000',
 ];
 const METRICS = ['count', 'quota', 'token_used'];
+const TIME_TICK_SECONDS = [
+  300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400,
+];
+const DAY_TICK_STEPS = [1, 2, 3, 5, 7, 10, 14];
 const TOKEN_UNITS = [
   { size: 1e9, suffix: 'B' },
   { size: 1e6, suffix: 'M' },
@@ -73,27 +77,30 @@ export function UsagePreview({
     return () => observer.disconnect();
   }, [hasData]);
   const daily = data && data.end_timestamp - data.start_timestamp > 48 * 3600;
+  const bucketSeconds = data?.bucket_seconds ?? 3600;
   const buckets = useMemo(() => {
     if (!data) return [];
-    const byHour = new Map(data.hourly.map((item) => [item.created_at, item]));
+    const byTime = new Map(data.hourly.map((item) => [item.created_at, item]));
     const result = [];
-    // The API returns hourly accounting aggregates. Longer ranges combine
-    // them by local calendar day; totals still come from the complete range.
+    // Short rolling ranges use actual minute aggregates. The historical field
+    // name `hourly` is shared with older servers; bucket_seconds defines its
+    // resolution. Never interpolate hourly totals into fictitious minute data.
+    // Longer ranges combine stored hours by local calendar day.
     for (
       let at = data.start_timestamp;
       at <= Math.min(data.end_timestamp, data.start_timestamp + 30 * 86400);
-      at += 3600
+      at += bucketSeconds
     ) {
       const date = new Date(at * 1000);
       if (daily) date.setHours(0, 0, 0, 0);
       const groupAt = daily ? date.getTime() / 1000 : at;
       if (result.at(-1)?.at !== groupAt)
         result.push({ at: groupAt, count: 0, quota: 0, token_used: 0 });
-      const item = byHour.get(at);
+      const item = byTime.get(at);
       if (item) for (const key of METRICS) result.at(-1)[key] += item[key];
     }
     return result;
-  }, [data, daily]);
+  }, [data, daily, bucketSeconds]);
   if (state.data?.enabled === false && !state.error) return null;
 
   const labels = { count: t('次数'), quota: t('消费'), token_used: 'Token' };
@@ -143,13 +150,32 @@ export function UsagePreview({
   const plotWidth = Math.max(1, chartWidth - plotLeft - 12);
   const plotX = (index) =>
     plotLeft + (index / Math.max(1, buckets.length - 1)) * plotWidth;
-  // Axis labels use real plotted buckets. Interpolating a midpoint would show a
-  // time that cannot be selected when a short range contains only two buckets.
-  // Keep the axis readable while never showing more labels than data points.
-  const axisTickIndices =
-    buckets.length <= 4
-      ? buckets.map((_, index) => index)
-      : [0, Math.round((buckets.length - 1) / 2), buckets.length - 1];
+  // Pick readable clock intervals from real buckets and the available width.
+  // A narrow phone shows fewer labels without dropping any underlying points.
+  const minimumStride = Math.max(
+    1,
+    Math.ceil((buckets.length - 1) / Math.max(1, Math.floor(plotWidth / 64))),
+  );
+  const tickStride = daily
+    ? (DAY_TICK_STEPS.find((step) => step >= minimumStride) ?? minimumStride)
+    : (TIME_TICK_SECONDS.find(
+        (seconds) =>
+          seconds >= minimumStride * bucketSeconds &&
+          seconds % bucketSeconds === 0,
+      ) ?? minimumStride * bucketSeconds) / bucketSeconds;
+  const axisTickIndices = [];
+  for (let index = 0; index < buckets.length; index += tickStride)
+    axisTickIndices.push(index);
+  const lastIndex = buckets.length - 1;
+  if (lastIndex >= 0 && axisTickIndices.at(-1) !== lastIndex) {
+    // Keep both boundaries; remove a near-end interior tick to avoid a cluster.
+    if (
+      axisTickIndices.length > 1 &&
+      lastIndex - axisTickIndices.at(-1) < tickStride * 0.7
+    )
+      axisTickIndices.pop();
+    axisTickIndices.push(lastIndex);
+  }
   const axisTicks = axisTickIndices.map((index) => {
     let anchor = 'middle';
     if (index === 0) anchor = 'start';

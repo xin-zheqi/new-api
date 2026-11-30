@@ -239,3 +239,33 @@ docker run --rm --network newapi-log-stat-test-net `
 - 本地浏览器 `node --test --test-name-pattern='usage presets and metric legends' src/components/layout/__tests__/enterprise-layout.browser.mjs`：4/4 通过；每组遍历全部时间预设，覆盖明暗主题、1440/390 宽度、刻度与对应曲线点对齐、标签不重复/不重叠/不越界及图例开关。通过运行环境的 `NODE_PATH` 使用已安装的 Playwright，未新增依赖。
 - 相关文件 ESLint、Prettier 和 `git diff --check` 通过；`node node_modules/@rsbuild/core/bin/rsbuild.js build` 成功（Rsbuild 2.2.14，5.64 秒）。
 - 最新截图：`C:/Users/Admin/.codex/artifacts/classic-enterprise-ui/usage-axis-actual-buckets-20261128/`。已目视检查桌面三小时、手机一/三小时及深色三十天。全部为本地模拟数据，本批无后端或数据库变更，未访问生产、未提交或发布镜像。
+
+## 2026-11-30 发布复核
+
+本批完善内容审计规则/记录/详情、渠道/用户/兑换码弹窗、个人设置、
+密码重置/两步验证、模型价格详情/编辑器、模型部署、抽奖、在线调试和
+公告等页面的主题表面与布局。这里的完成范围以实际改动与浏览器用例为准，
+不把统一 CSS 等同于所有操作流程都已重新验收。
+
+- 顶栏移除模型广场入口；入口继续保留在服务接入。模型广场开关移至
+  侧边栏管理，沿用原服务端权限配置。两个导航表单共享保存互斥，避免
+  一次保存用旧值覆盖另一次的顶栏/侧栏设置；部分写入失败如实保留成功状态。
+- 钱包充值区保持足够宽度，覆盖有/无套餐、有既有订阅、Creem 商品与
+  桌面/平板/手机。长名称、价格、输入框和支付草稿保持可用。
+- 控制台明确主指标与辅助信息的字重/字号，数字采用等宽数字；资源数量
+  使用圆形背景。用量短周期支持五分钟/十五分钟桶，刻度与真实桶位置对齐。
+  图表舞台透明，深浅主题分别使用相应表面及边界。
+- 全量经典端 Vitest：55 文件、347 项通过；使用 `--testTimeout=15000`
+  避免设置页首次加载较大模块时的默认五秒超时。支付错误处理独立测试
+  3 项通过。修改及新增 JS/JSX 的 ESLint 通过。
+- 浏览器布局/交互回归：83 项，加内容审计 7 项，共 90 项通过，覆盖
+  1440/390、双主题、控制台、钱包、令牌、日志、管理列表和内容审计。
+  已目视复查深色控制台、无套餐且有订阅的钱包、深色内容审计截图。
+- 经典端生产构建通过。本机沿用已安装 Node CLI，未新增前端依赖。
+- 日志：`artifacts/frontend-release-vitest-full.log`、
+  `artifacts/frontend-release-browser.log`、
+  `artifacts/frontend-release-content-audit.log`；截图：
+  `artifacts/frontend-release-review/`。全部使用本地虚构数据。
+
+数据库查询和索引的最终范围及真实数据库验证见
+`docs/database-query-audit.md`。构建发布结果由发布交接记录另行列出。

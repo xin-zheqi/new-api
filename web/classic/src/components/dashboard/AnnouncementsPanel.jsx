@@ -66,7 +66,7 @@ const AnnouncementsPanel = ({
                                 : '#8b9aa7',
                   }}
                 />
-                <span className='text-gray-600'>{legend.label}</span>
+                <span className='text-semi-color-text-2'>{legend.label}</span>
               </div>
             ))}
           </div>
@@ -87,7 +87,7 @@ const AnnouncementsPanel = ({
                   extra={
                     item.extra ? (
                       <SafeHtml
-                        className='text-xs text-gray-500'
+                        className='text-xs text-semi-color-text-2'
                         html={htmlExtra}
                       />
                     ) : null

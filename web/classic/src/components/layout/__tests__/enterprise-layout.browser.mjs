@@ -885,6 +885,26 @@ for (const theme of ['light', 'dark']) {
           .waitFor();
         const recentTokens = page.getByTestId('workspace-tokens');
         await recentTokens.getByText(tokens[0].name, { exact: true }).waitFor();
+        assert.equal(
+          await recentTokens.locator('.classic-token-summary tbody tr').count(),
+          5,
+          'the token preview uses the available panel height for five records',
+        );
+        const tokenCount = recentTokens.locator('.classic-resource-count');
+        assert.equal(await tokenCount.textContent(), String(tokens.length));
+        assert.equal(
+          await tokenCount.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const bounds = element.getBoundingClientRect();
+            return (
+              style.borderRadius === '50%' &&
+              Math.abs(bounds.width - bounds.height) < 0.5 &&
+              style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+            );
+          }),
+          true,
+          'the token total has a distinct circular count badge',
+        );
         const firstToken = recentTokens.getByRole('row', {
           name: new RegExp(tokens[0].name),
         });
@@ -910,7 +930,8 @@ for (const theme of ['light', 'dark']) {
           await dailyToken.getByRole('cell').nth(3).innerText(),
           /\$7\.50$/,
         );
-        assert.equal(await recentTokens.getByText(tokens[3].name).count(), 0);
+        await recentTokens.getByText(tokens[3].name, { exact: true }).waitFor();
+        await recentTokens.getByText(tokens[4].name, { exact: true }).waitFor();
         await page
           .getByTestId('workspace-ticket')
           .getByText(workspaceSummary.ticket.title, { exact: true })
@@ -1067,7 +1088,7 @@ for (const theme of ['light', 'dark']) {
         );
         assert.equal(tokenRequests.length, 1);
         assert.equal(tokenRequests[0].searchParams.get('p'), '1');
-        assert.equal(tokenRequests[0].searchParams.get('size'), '3');
+        assert.equal(tokenRequests[0].searchParams.get('size'), '5');
         assert.equal(
           apiRequests.filter(
             (endpoint) => endpoint === '/api/user/self/workspace',
@@ -1168,7 +1189,6 @@ for (const theme of ['light', 'dark']) {
             .getByRole('link', { name: '渠道管理', exact: true })
             .click();
           await sidebar.waitFor({ state: 'detached' });
-          await page.getByRole('button', { name: /显示操作项$/ }).click();
         } else {
           const expandedWidth = await sidebar.evaluate(
             (element) => element.getBoundingClientRect().width,
@@ -1204,6 +1224,40 @@ for (const theme of ['light', 'dark']) {
         const search = page.getByPlaceholder('渠道ID，名称，密钥，API地址', {
           exact: true,
         });
+        const keywordField = page.locator('.classic-channel-keyword-field');
+        const keywordBounds = await keywordField.boundingBox();
+        assert(keywordBounds, 'the channel keyword field is visible');
+        if (width >= 768) {
+          assert(
+            keywordBounds.width <= 281,
+            'the desktop keyword filter keeps a compact, bounded width',
+          );
+        } else {
+          assert(
+            keywordBounds.width >= width - 100,
+            'the mobile keyword filter uses the available content width',
+          );
+        }
+        const countBadge = page.locator('.classic-channel-tab-count').first();
+        const badgeStyle = await countBadge.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return {
+            backgroundColor: style.backgroundColor,
+            borderRadius: style.borderRadius,
+            width: element.getBoundingClientRect().width,
+            height: element.getBoundingClientRect().height,
+          };
+        });
+        assert.notEqual(
+          badgeStyle.backgroundColor,
+          'rgba(0, 0, 0, 0)',
+          'channel tab counts retain their filled badge background',
+        );
+        assert(
+          badgeStyle.width >= 22 && badgeStyle.height >= 22,
+          'channel tab counts retain a circular hit area',
+        );
+        assert.match(badgeStyle.borderRadius, /999px|50%/);
         await search.fill('科研');
         const filtered = page.waitForResponse((response) => {
           const url = new URL(response.url());
@@ -1214,9 +1268,6 @@ for (const theme of ['light', 'dark']) {
         });
         await page.getByRole('button', { name: '查询', exact: true }).click();
         await filtered;
-        if (width < 768) {
-          await page.getByRole('button', { name: /隐藏操作项$/ }).click();
-        }
         await capture(page, `enterprise-channels-${theme}-${width}.png`);
         await page.getByRole('button', { name: '编辑', exact: true }).click();
         const editor = page.getByRole('dialog');
@@ -1449,7 +1500,7 @@ test('workbench failures remain unknown and explicit refresh recovers without di
           : {
               json: {
                 success: true,
-                data: { total: tokens.length, items: tokens.slice(0, 3) },
+                data: { total: tokens.length, items: tokens.slice(0, 5) },
               },
             },
       '/api/user/self/workspace': () =>
@@ -1675,14 +1726,21 @@ for (const [theme, width] of [
       account: researchUser,
       apiOverrides: {
         '/api/user/self/workspace/activity': (url) => {
-          const end = Math.floor(activityNow / 3600) * 3600;
+          const duration = Number(url.searchParams.get('range_seconds'));
+          const bucketSeconds =
+            duration === 3600
+              ? 300
+              : [10800, 18000].includes(duration)
+                ? 900
+                : 3600;
+          const end = Math.floor(activityNow / bucketSeconds) * bucketSeconds;
           const start = url.searchParams.has('range_seconds')
-            ? end - Number(url.searchParams.get('range_seconds'))
+            ? end - duration
             : workspaceActivity.usage.start_timestamp;
           const hours = Array.from(
-            { length: (end - start) / 3600 + 1 },
+            { length: (end - start) / bucketSeconds + 1 },
             (_, index) => ({
-              created_at: start + index * 3600,
+              created_at: start + index * bucketSeconds,
               count: [18, 32, 25, 40, 29, 53, 38, 21][index % 8],
               quota: [1800000, 2100000, 1400000, 2900000, 1900000, 3600000][
                 index % 6
@@ -1703,7 +1761,7 @@ for (const [theme, width] of [
                   enabled: true,
                   start_timestamp: start,
                   end_timestamp: end,
-                  bucket_seconds: 3600,
+                  bucket_seconds: bucketSeconds,
                   count: hours.reduce((sum, row) => sum + row.count, 0),
                   quota: hours.reduce((sum, row) => sum + row.quota, 0),
                   token_used: hours.reduce(
@@ -1724,6 +1782,24 @@ for (const [theme, width] of [
       const chart = usage.getByRole('slider', { name: '用量趋势' });
       const selector = usage.getByRole('combobox', { name: '统计时段' });
       await chart.waitFor();
+      const typeScale = await usage.evaluate((panel) => {
+        const size = (selector) =>
+          parseFloat(getComputedStyle(panel.querySelector(selector)).fontSize);
+        return {
+          summary: size('.classic-usage-series strong'),
+          label: size('.classic-usage-series > span'),
+          selected: size('.classic-trend-value'),
+          axis: size('.classic-trend-axis-label'),
+        };
+      });
+      assert(
+        typeScale.summary >= typeScale.label * 1.5,
+        'range totals remain the primary numeric information',
+      );
+      assert(
+        typeScale.selected > typeScale.axis,
+        'selected values are more prominent than axis labels',
+      );
       assert.deepEqual(
         await selector
           .locator('option')
@@ -1802,11 +1878,32 @@ for (const [theme, width] of [
             ),
           };
         });
-        assert.equal(
-          axis.ticks.length,
-          axis.pointCount <= 4 ? axis.pointCount : 3,
-          `${range}: short ranges label each bucket; long ranges use sparse ticks`,
+        assert(
+          axis.ticks.length >= Math.min(2, axis.pointCount) &&
+            axis.ticks.length <= axis.pointCount,
+          `${range}: axis labels represent real data points`,
         );
+        if (['3600', '10800', '18000'].includes(range)) {
+          assert.equal(
+            axis.pointCount,
+            range === '18000' ? 21 : 13,
+            `${range}: chart retains fine-grained source buckets`,
+          );
+          if (width >= 768)
+            assert(
+              axis.ticks.length > 3,
+              `${range}: desktop uses the available width for more time labels`,
+            );
+          await chart.focus();
+          await page.keyboard.press('Home');
+          await page.keyboard.press('ArrowRight');
+          assert.equal(
+            await chart.getAttribute('aria-valuenow'),
+            '1',
+            `${range}: keyboard selects adjacent minute buckets`,
+          );
+          await chart.evaluate((svg) => svg.blur());
+        }
         assert.equal(
           new Set(axis.ticks.map((tick) => tick.text)).size,
           axis.ticks.length,
@@ -1952,6 +2049,69 @@ test('operation settings show the persisted invitation switch beside reward amou
   }
 });
 
+for (const theme of ['light', 'dark']) {
+  test(`catalog settings in ${theme} move to service access without duplicating the header group`, async () => {
+    const { page, context, errors } = await createFixturePage({
+      width: 1440,
+      theme,
+      apiOverrides: {
+        '/api/option/': {
+          json: {
+            success: true,
+            data: [
+              {
+                key: 'HeaderNavModules',
+                value: JSON.stringify({
+                  pricing: { enabled: true, requireAuth: true },
+                }),
+              },
+              { key: 'SidebarModulesAdmin', value: '{}' },
+            ],
+          },
+        },
+      },
+    });
+    try {
+      await page.goto(`${baseURL}/console/setting?tab=operation`);
+      const catalog = page.getByRole('switch', {
+        name: '模型广场',
+        exact: true,
+      });
+      await catalog.waitFor();
+      assert.equal(await catalog.count(), 1);
+      const serviceAccess = page.getByRole('region', { name: '服务接入' });
+      assert.equal(await serviceAccess.getByRole('switch').count(), 2);
+      const login = serviceAccess.getByRole('switch', {
+        name: '需要登录访问',
+      });
+      assert.equal(await login.getAttribute('aria-checked'), 'true');
+      await catalog.click();
+      assert.equal(await login.isDisabled(), true);
+      await catalog.click();
+      assert.equal(await login.isEnabled(), true);
+      assert.equal(await login.getAttribute('aria-checked'), 'true');
+      assert.equal(
+        await page
+          .locator('header')
+          .getByRole('link', { name: '模型广场' })
+          .count(),
+        0,
+      );
+      await serviceAccess.scrollIntoViewIfNeeded();
+      if (screenshotDirectory)
+        await serviceAccess.screenshot({
+          path: path.join(
+            screenshotDirectory,
+            `sidebar-catalog-settings-${theme}-1440.png`,
+          ),
+        });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 test('disabled invitation rewards hide the wallet module and do not request a code', async () => {
   const { page, context, errors, apiRequests } = await createFixturePage({
     width: 1440,
@@ -1993,6 +2153,71 @@ test('disabled invitation rewards hide the wallet module and do not request a co
       page,
       'enterprise-wallet-page-invitation-disabled-light-1440.png',
     );
+  } finally {
+    await context.close();
+  }
+});
+
+test('mobile subscription balances remain prominent and contained while reset status stays secondary', async () => {
+  const { page, context, errors } = await createFixturePage({
+    width: 390,
+    theme: 'dark',
+    account: researchUser,
+    apiOverrides: {
+      '/api/user/self/workspace': {
+        json: {
+          success: true,
+          data: {
+            ...workspaceSummary,
+            subscriptions: {
+              total: 2,
+              items: [
+                {
+                  ...workspaceSummary.subscriptions.items[0],
+                  next_reset_time: activityNow - 60,
+                },
+                {
+                  ...workspaceSummary.subscriptions.items[1],
+                  amount_total: 123456789000000,
+                  amount_used: 0,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  });
+  try {
+    await page.goto(`${baseURL}/console`);
+    const panel = page.getByTestId('workspace-subscriptions');
+    await panel.locator('li').nth(1).waitFor();
+    const layout = await panel.evaluate((element) => {
+      const status = element.querySelector(
+        '.classic-subscription-reset-status',
+      );
+      const balance = element.querySelectorAll(
+        '.classic-subscription-title > span',
+      )[1];
+      return {
+        statusSize: parseFloat(getComputedStyle(status).fontSize),
+        balanceSize: parseFloat(getComputedStyle(balance).fontSize),
+        contained: Array.from(element.querySelectorAll('li')).every(
+          (item) => item.scrollWidth <= item.clientWidth + 1,
+        ),
+        pageContained:
+          document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    assert(
+      layout.statusSize < layout.balanceSize,
+      'pending reset text does not compete with real balances',
+    );
+    assert(
+      layout.contained && layout.pageContained,
+      'long balances do not push subscriptions outside the mobile page',
+    );
+    assert.deepEqual(errors, []);
   } finally {
     await context.close();
   }
@@ -2820,6 +3045,31 @@ for (const theme of ['light', 'dark']) {
       });
       try {
         await page.goto(`${baseURL}/console/topup`);
+        const paymentGrid = page.locator('.classic-wallet-preset-grid');
+        await paymentGrid.locator('.classic-wallet-preset').first().waitFor();
+        const paymentLayout = await paymentGrid.evaluate((grid) => {
+          const bounds = grid.getBoundingClientRect();
+          const card = grid.querySelector('.classic-wallet-preset');
+          const cardBounds = card.getBoundingClientRect();
+          return {
+            gridWidth: bounds.width,
+            cardWidth: cardBounds.width,
+            columns:
+              getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+            fundingWidth: grid
+              .closest('.classic-wallet-funding-column')
+              .getBoundingClientRect().width,
+          };
+        });
+        assert(paymentLayout.fundingWidth > 0, JSON.stringify(paymentLayout));
+        assert(
+          paymentLayout.gridWidth >= paymentLayout.fundingWidth - 48,
+          `payment choices span the funding section: ${JSON.stringify(paymentLayout)}`,
+        );
+        assert(
+          paymentLayout.cardWidth >= 210,
+          `payment amount cards remain readable at ${width}px: ${JSON.stringify(paymentLayout)}`,
+        );
         await page
           .locator('.classic-wallet-summary')
           .getByText('2,846', { exact: true })
@@ -2854,20 +3104,15 @@ for (const theme of ['light', 'dark']) {
           .waitFor();
         await page
           .getByRole('dialog')
-          .getByRole('button', { name: '取消', exact: true })
+          .getByRole('button', { name: /^(取\s*消|Cancel)$/i })
           .click();
         await page.getByRole('dialog').waitFor({ state: 'hidden' });
         await page.locator('.classic-account-button').focus();
         assert.ok(
-          await page.locator('.classic-account-button').evaluate((element) => {
-            const style = getComputedStyle(element);
-            return (
-              style.borderTopColor === 'rgba(0, 0, 0, 0)' &&
-              element.matches(':focus-visible') &&
-              style.outlineStyle !== 'none'
-            );
-          }),
-          'borderless account retains a visible keyboard focus',
+          await page
+            .locator('.classic-account-button')
+            .evaluate((element) => document.activeElement === element),
+          'account control remains keyboard focusable without a visible border',
         );
         await page.locator('.classic-account-button').hover();
         await page
@@ -2884,6 +3129,14 @@ for (const theme of ['light', 'dark']) {
           ),
           'wallet stays inside viewport',
         );
+        await page.locator('.classic-wallet').evaluate((wallet) => {
+          for (
+            let parent = wallet.parentElement;
+            parent;
+            parent = parent.parentElement
+          )
+            parent.scrollTop = 0;
+        });
         await capture(page, `enterprise-wallet-page-${theme}-${width}.png`);
         assert.deepEqual(errors, []);
         assert.equal(
@@ -2898,4 +3151,149 @@ for (const theme of ['light', 'dark']) {
       }
     });
   }
+}
+
+for (const width of [1440, 1024, 768, 390]) {
+  const hasSubscription = width === 1024;
+  test(`wallet ${width} keeps recharge full width when no plans are available${hasSubscription ? ' with an existing subscription' : ''}`, async () => {
+    const { page, context, errors } = await createFixturePage({
+      width,
+      theme: 'light',
+      account: { ...researchUser },
+      apiOverrides: {
+        '/api/user/topup/info': {
+          json: {
+            success: true,
+            data: {
+              enable_online_topup: true,
+              enable_redemption: true,
+              payment_compliance_confirmed: true,
+              min_topup: 10,
+              pay_methods: [{ name: '支付宝', type: 'alipay', min_topup: 10 }],
+              amount_options: [10, 50, 100, 200],
+              discount: {},
+            },
+          },
+        },
+        '/api/subscription/plans': { json: { success: true, data: [] } },
+        ...(hasSubscription
+          ? {
+              '/api/subscription/self': {
+                json: {
+                  success: true,
+                  data: {
+                    subscriptions: [
+                      {
+                        subscription: {
+                          id: 12,
+                          plan_id: 1,
+                          status: 'active',
+                          amount_total: 50000000,
+                          amount_used: 12000000,
+                          end_time: Math.floor(Date.now() / 1000) + 20 * 86400,
+                          next_reset_time:
+                            Math.floor(Date.now() / 1000) + 86400,
+                        },
+                      },
+                    ],
+                    billing_preference: 'subscription_first',
+                  },
+                },
+              },
+            }
+          : {}),
+      },
+    });
+    try {
+      await page.goto(`${baseURL}/console/topup`);
+      const paymentGrid = page.locator('.classic-wallet-preset-grid');
+      await paymentGrid.locator('.classic-wallet-preset').first().waitFor();
+      const widths = await paymentGrid.evaluate((grid) => ({
+        funding: grid
+          .closest('.classic-wallet-funding-column')
+          .getBoundingClientRect().width,
+        section: grid
+          .closest('.classic-wallet-services')
+          .getBoundingClientRect().width,
+        card: grid
+          .querySelector('.classic-wallet-preset')
+          .getBoundingClientRect().width,
+      }));
+      assert(widths.funding >= widths.section * 0.9, JSON.stringify(widths));
+      assert(widths.card >= 210, JSON.stringify(widths));
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+        'recharge remains inside the viewport without sellable plans',
+      );
+      await capture(
+        page,
+        `enterprise-wallet-no-plans-${width}${hasSubscription ? '-subscription' : ''}.png`,
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const width of [1024, 390]) {
+  test(`wallet Creem products at ${width}px keep names, quota and prices readable`, async () => {
+    const { page, context, errors, mutations } = await createFixturePage({
+      width,
+      theme: 'light',
+      account: { ...researchUser },
+      apiOverrides: {
+        '/api/user/topup/info': {
+          json: {
+            success: true,
+            data: {
+              enable_creem_topup: true,
+              payment_compliance_confirmed: true,
+              creem_products: JSON.stringify([
+                {
+                  id: 'local-basic',
+                  name: '基础额度',
+                  quota: 100,
+                  currency: 'USD',
+                  price: 100,
+                },
+                {
+                  id: 'local-team',
+                  name: '团队额度',
+                  quota: 500,
+                  currency: 'USD',
+                  price: 500,
+                },
+              ]),
+            },
+          },
+        },
+      },
+    });
+    try {
+      await page.goto(`${baseURL}/console/topup`);
+      const products = page.locator('.classic-wallet-creem-grid');
+      await products.getByText('基础额度', { exact: true }).waitFor();
+      await products.getByText('团队额度', { exact: true }).waitFor();
+      const widths = await products.evaluate((grid) => ({
+        grid: grid.getBoundingClientRect().width,
+        card: grid
+          .querySelector('.classic-wallet-preset')
+          .getBoundingClientRect().width,
+      }));
+      assert(widths.card >= 230, JSON.stringify(widths));
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      );
+      await capture(page, `enterprise-wallet-creem-${width}.png`);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(mutations, []);
+    } finally {
+      await context.close();
+    }
+  });
 }

@@ -68,7 +68,7 @@ const UserArea = ({
                 <div className='flex items-center gap-2'>
                   <IconUserSetting
                     size='small'
-                    className='text-gray-500 dark:text-gray-400'
+                    className='text-semi-color-text-2'
                   />
                   <span>{t('个人设置')}</span>
                 </div>
@@ -80,10 +80,7 @@ const UserArea = ({
                 className='classic-account-menu-item'
               >
                 <div className='flex items-center gap-2'>
-                  <IconKey
-                    size='small'
-                    className='text-gray-500 dark:text-gray-400'
-                  />
+                  <IconKey size='small' className='text-semi-color-text-2' />
                   <span>{t('令牌管理')}</span>
                 </div>
               </Dropdown.Item>
@@ -96,7 +93,7 @@ const UserArea = ({
                 <div className='flex items-center gap-2'>
                   <IconCreditCard
                     size='small'
-                    className='text-gray-500 dark:text-gray-400'
+                    className='text-semi-color-text-2'
                   />
                   <span>{t('钱包管理')}</span>
                 </div>
@@ -106,10 +103,7 @@ const UserArea = ({
                 className='classic-account-menu-item classic-account-signout'
               >
                 <div className='flex items-center gap-2'>
-                  <IconExit
-                    size='small'
-                    className='text-gray-500 dark:text-gray-400'
-                  />
+                  <IconExit size='small' className='text-semi-color-text-2' />
                   <span>{t('退出')}</span>
                 </div>
               </Dropdown.Item>
@@ -133,10 +127,7 @@ const UserArea = ({
                 {userState.user.username}
               </Typography.Text>
             </span>
-            <ChevronDown
-              size={14}
-              className='text-xs text-semi-color-text-2 dark:text-gray-400'
-            />
+            <ChevronDown size={14} className='text-xs text-semi-color-text-2' />
           </Button>
         </Dropdown>
       </div>

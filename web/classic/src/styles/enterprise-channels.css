@@ -71,9 +71,20 @@
 }
 
 .classic-channel-tab-count {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 999px;
+  background: var(--semi-color-fill-0);
   color: var(--semi-color-text-2);
   font-size: 12px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .classic-channel-toolbar {
@@ -111,8 +122,9 @@
 }
 
 .classic-channel-keyword-field {
-  flex: 1 1 260px;
-  min-width: 220px;
+  flex: 0 1 280px;
+  width: min(280px, 100%);
+  min-width: 200px;
 }
 
 .classic-channel-model-field {
@@ -224,6 +236,7 @@
   .classic-channel-keyword-field,
   .classic-channel-model-field,
   .classic-channel-group-field {
+    flex: 1 1 auto;
     width: 100%;
     min-width: 0;
   }

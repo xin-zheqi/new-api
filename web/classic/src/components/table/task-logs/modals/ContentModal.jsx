@@ -104,13 +104,13 @@ const ContentModal = ({
             style={{
               marginTop: '16px',
               padding: '8px',
-              backgroundColor: '#f8f9fa',
+              backgroundColor: 'var(--semi-color-fill-0)',
               borderRadius: '4px',
             }}
           >
             <Text
               type='tertiary'
-              style={{ fontSize: '10px', wordBreak: 'break-all' }}
+              style={{ fontSize: '13px', wordBreak: 'break-all' }}
             >
               {modalContent}
             </Text>

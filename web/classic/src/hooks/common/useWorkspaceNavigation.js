@@ -206,7 +206,15 @@ function ActiveWorkspaceNavigationProvider({ children }) {
 
   return createElement(
     WorkspaceNavigationContext.Provider,
-    { value: { ...sidebar, sections } },
+    {
+      value: {
+        ...sidebar,
+        // Cached/default visibility must not start workbench queries before
+        // the current site's policy arrives, even if user preferences are fast.
+        loading: sidebar.loading || !statusState?.status,
+        sections,
+      },
+    },
     children,
   );
 }

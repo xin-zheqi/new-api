@@ -192,14 +192,25 @@ function getEligibilityIssueLabel(issue, t) {
 function EligibilityPanel({ eligibility, t, compact = false }) {
   if (!eligibility) return null;
   const issues = eligibility.issues || [];
-  const rechargeIssue = issues.find((issue) => issue.code === 'recharge_required');
-  const otherIssues = issues.filter((issue) => issue.code !== 'recharge_required');
+  const rechargeIssue = issues.find(
+    (issue) => issue.code === 'recharge_required',
+  );
+  const otherIssues = issues.filter(
+    (issue) => issue.code !== 'recharge_required',
+  );
 
   return (
     <div className='rounded border border-[var(--semi-color-border)] bg-[var(--semi-color-fill-0)] p-4'>
-      <Space vertical align='start' spacing={compact ? 8 : 10} style={{ width: '100%' }}>
+      <Space
+        vertical
+        align='start'
+        spacing={compact ? 8 : 10}
+        style={{ width: '100%' }}
+      >
         <Text strong>
-          {eligibility.eligible ? t('你当前满足参与条件') : t('你当前不满足参与条件')}
+          {eligibility.eligible
+            ? t('你当前满足参与条件')
+            : t('你当前不满足参与条件')}
         </Text>
         {eligibility.eligible ? (
           <Text type='secondary' size='small'>
@@ -208,8 +219,13 @@ function EligibilityPanel({ eligibility, t, compact = false }) {
         ) : (
           <>
             {rechargeIssue && (
-              <div className='w-full rounded border border-[var(--semi-color-border)] bg-white p-3'>
-                <Space vertical align='start' spacing={8} style={{ width: '100%' }}>
+              <div className='w-full rounded border border-[var(--semi-color-border)] bg-semi-color-bg-1 p-3'>
+                <Space
+                  vertical
+                  align='start'
+                  spacing={8}
+                  style={{ width: '100%' }}
+                >
                   <div className='flex w-full items-center justify-between gap-3'>
                     <div>
                       <Text strong>{t('充值条件')}</Text>
@@ -217,8 +233,8 @@ function EligibilityPanel({ eligibility, t, compact = false }) {
                         <Text type='secondary' size='small'>
                           {rechargeIssue.window_days > 0
                             ? t('需要在最近 {{days}} 天内完成符合条件的充值', {
-                              days: rechargeIssue.window_days,
-                            })
+                                days: rechargeIssue.window_days,
+                              })
                             : t('需要至少有一笔符合条件的充值记录')}
                         </Text>
                       </div>
@@ -237,9 +253,9 @@ function EligibilityPanel({ eligibility, t, compact = false }) {
                               100,
                               Math.max(
                                 0,
-                                ((Number(rechargeIssue.current_amount || 0) /
+                                (Number(rechargeIssue.current_amount || 0) /
                                   Number(rechargeIssue.required_amount || 1)) *
-                                  100),
+                                  100,
                               ),
                             )}%`,
                           }}
@@ -247,21 +263,29 @@ function EligibilityPanel({ eligibility, t, compact = false }) {
                       </div>
                       <div className='grid grid-cols-1 gap-3 md:grid-cols-3'>
                         <div>
-                          <Text type='secondary' size='small'>{t('需要金额')}</Text>
+                          <Text type='secondary' size='small'>
+                            {t('需要金额')}
+                          </Text>
                           <div className='font-medium'>
                             {formatLotteryAmount(rechargeIssue.required_amount)}
                           </div>
                         </div>
                         <div>
-                          <Text type='secondary' size='small'>{t('当前计入')}</Text>
+                          <Text type='secondary' size='small'>
+                            {t('当前计入')}
+                          </Text>
                           <div className='font-medium'>
                             {formatLotteryAmount(rechargeIssue.current_amount)}
                           </div>
                         </div>
                         <div>
-                          <Text type='secondary' size='small'>{t('还差金额')}</Text>
+                          <Text type='secondary' size='small'>
+                            {t('还差金额')}
+                          </Text>
                           <div className='font-medium text-[var(--semi-color-danger)]'>
-                            {formatLotteryAmount(rechargeIssue.remaining_amount)}
+                            {formatLotteryAmount(
+                              rechargeIssue.remaining_amount,
+                            )}
                           </div>
                         </div>
                       </div>
@@ -288,8 +312,10 @@ function EligibilityPanel({ eligibility, t, compact = false }) {
 
 function ConditionInfoItem({ icon, label, value, strong = false }) {
   return (
-    <div className='flex min-w-0 items-start gap-3 rounded border border-[var(--semi-color-border)] bg-white p-3'>
-      <div className='mt-0.5 shrink-0 text-[var(--semi-color-text-2)]'>{icon}</div>
+    <div className='flex min-w-0 items-start gap-3 rounded border border-[var(--semi-color-border)] bg-semi-color-bg-1 p-3'>
+      <div className='mt-0.5 shrink-0 text-[var(--semi-color-text-2)]'>
+        {icon}
+      </div>
       <div className='min-w-0'>
         <Text type='secondary' size='small'>
           {label}
@@ -324,7 +350,11 @@ function DrawConditions({ lottery, t }) {
     });
   }
   if (lottery.require_email_verified) {
-    rows.push({ label: t('邮箱条件'), value: t('需要绑定邮箱'), icon: <Mail size={16} /> });
+    rows.push({
+      label: t('邮箱条件'),
+      value: t('需要绑定邮箱'),
+      icon: <Mail size={16} />,
+    });
   }
   if (!hasRechargeRule && rows.length === 0) return null;
   return (
@@ -334,18 +364,21 @@ function DrawConditions({ lottery, t }) {
         {t('本活动参与条件')}
       </div>
       {hasRechargeRule && (
-        <div className='mb-3 rounded border border-[var(--semi-color-border)] bg-white p-3'>
+        <div className='mb-3 rounded border border-[var(--semi-color-border)] bg-semi-color-bg-1 p-3'>
           <div className='mb-3 flex flex-wrap items-start justify-between gap-2'>
             <div className='flex min-w-0 items-center gap-2'>
-              <WalletCards size={16} className='shrink-0 text-[var(--semi-color-primary)]' />
+              <WalletCards
+                size={16}
+                className='shrink-0 text-[var(--semi-color-primary)]'
+              />
               <div className='min-w-0'>
                 <Text strong>{t('充值条件')}</Text>
                 <div>
                   <Text type='secondary' size='small'>
                     {lottery.recharge_window_days > 0
                       ? t('需要在最近 {{days}} 天内完成符合条件的充值', {
-                        days: lottery.recharge_window_days,
-                      })
+                          days: lottery.recharge_window_days,
+                        })
                       : t('允许任意时间内的符合条件充值')}
                   </Text>
                 </div>
@@ -385,14 +418,14 @@ function DrawConditions({ lottery, t }) {
       )}
       {rows.length > 0 && (
         <div className='grid gap-2 md:grid-cols-3'>
-        {rows.map((row) => (
-          <ConditionInfoItem
-            key={row.label}
-            icon={row.icon}
-            label={row.label}
-            value={row.value}
-          />
-        ))}
+          {rows.map((row) => (
+            <ConditionInfoItem
+              key={row.label}
+              icon={row.icon}
+              label={row.label}
+              value={row.value}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -402,12 +435,12 @@ function DrawConditions({ lottery, t }) {
 function hasLotteryConditions(lottery) {
   return Boolean(
     lottery.require_recharge ||
-      lottery.min_recharge_amount > 0 ||
-      lottery.recharge_window_days > 0 ||
-      lottery.count_redemption_as_recharge ||
-      lottery.min_account_age_days > 0 ||
-      lottery.min_request_count > 0 ||
-      lottery.require_email_verified,
+    lottery.min_recharge_amount > 0 ||
+    lottery.recharge_window_days > 0 ||
+    lottery.count_redemption_as_recharge ||
+    lottery.min_account_age_days > 0 ||
+    lottery.min_request_count > 0 ||
+    lottery.require_email_verified,
   );
 }
 
@@ -639,7 +672,14 @@ export default function Lottery() {
 
   useEffect(() => {
     loadAdminData();
-  }, [adminPage, adminPageSize, adminKeyword, adminMode, adminStatus, adminDrawStatus]);
+  }, [
+    adminPage,
+    adminPageSize,
+    adminKeyword,
+    adminMode,
+    adminStatus,
+    adminDrawStatus,
+  ]);
 
   useEffect(() => {
     if (!resultsVisible || !resultsLottery) return;
@@ -653,7 +693,7 @@ export default function Lottery() {
         if (resultsKeyword) params.append('keyword', resultsKeyword);
         if (resultsStatus) params.append('status', resultsStatus);
         const res = await API.get(
-          `/api/lottery/admin/${resultsLottery.id}/rounds?${params.toString()}`
+          `/api/lottery/admin/${resultsLottery.id}/rounds?${params.toString()}`,
         );
         if (res.data.success) {
           setResultsRounds(res.data.data?.items || []);
@@ -668,7 +708,15 @@ export default function Lottery() {
       }
     };
     loadResults();
-  }, [resultsVisible, resultsLottery, resultsPage, resultsPageSize, resultsKeyword, resultsStatus, t]);
+  }, [
+    resultsVisible,
+    resultsLottery,
+    resultsPage,
+    resultsPageSize,
+    resultsKeyword,
+    resultsStatus,
+    t,
+  ]);
 
   useEffect(() => {
     setResultsPage(1);
@@ -805,7 +853,11 @@ export default function Lottery() {
   const handleFormValuesChange = (values) => {
     setForm((current) => {
       const next = { ...current, ...values };
-      for (const field of ['registration_start', 'registration_end', 'draw_time']) {
+      for (const field of [
+        'registration_start',
+        'registration_end',
+        'draw_time',
+      ]) {
         if (!Object.prototype.hasOwnProperty.call(values, field)) continue;
         next[field] = current[field];
       }
@@ -825,7 +877,9 @@ export default function Lottery() {
         return;
       }
       if (registrationEnd <= registrationStart || registrationEnd <= now) {
-        Toast.error({ content: t('报名结束时间必须晚于当前时间和报名开始时间') });
+        Toast.error({
+          content: t('报名结束时间必须晚于当前时间和报名开始时间'),
+        });
         return;
       }
       if (drawTime < registrationEnd) {
@@ -872,7 +926,9 @@ export default function Lottery() {
         ? await API.put(`/api/lottery/admin/${editingLottery.id}`, payload)
         : await API.post('/api/lottery/admin/', payload);
       if (res.data.success) {
-        Toast.success({ content: editingLottery ? t('保存成功') : t('创建成功') });
+        Toast.success({
+          content: editingLottery ? t('保存成功') : t('创建成功'),
+        });
         setCreateVisible(false);
         setEditingLottery(null);
         setForm({ ...defaultForm });
@@ -964,15 +1020,15 @@ export default function Lottery() {
           </Button>
           {record.round &&
             ['pending', 'open'].includes(record.round.status) && (
-                <Button
-                  size='small'
-                  type='primary'
-                  theme='outline'
-                  disabled={record.status === 3}
-                  onClick={() => confirmDrawRound(record.round.id)}
-                >
-                  {t('手动开奖')}
-                </Button>
+              <Button
+                size='small'
+                type='primary'
+                theme='outline'
+                disabled={record.status === 3}
+                onClick={() => confirmDrawRound(record.round.id)}
+              >
+                {t('手动开奖')}
+              </Button>
             )}
           <Button
             size='small'
@@ -986,18 +1042,26 @@ export default function Lottery() {
             size='small'
             theme='outline'
             icon={
-              record.status === 3 || !record.can_edit || !isRoundUndrawn(record.round?.status)
-                ? <Eye size={14} />
-                : <Edit3 size={14} />
+              record.status === 3 ||
+              !record.can_edit ||
+              !isRoundUndrawn(record.round?.status) ? (
+                <Eye size={14} />
+              ) : (
+                <Edit3 size={14} />
+              )
             }
             onClick={() =>
               openEditModal(
                 record,
-                record.status === 3 || !record.can_edit || !isRoundUndrawn(record.round?.status),
+                record.status === 3 ||
+                  !record.can_edit ||
+                  !isRoundUndrawn(record.round?.status),
               )
             }
           >
-            {record.status === 3 || !record.can_edit || !isRoundUndrawn(record.round?.status)
+            {record.status === 3 ||
+            !record.can_edit ||
+            !isRoundUndrawn(record.round?.status)
               ? t('详情')
               : t('编辑')}
           </Button>
@@ -1060,13 +1124,17 @@ export default function Lottery() {
                 >
                   <div className='mb-2 flex flex-col gap-1 md:flex-row md:items-start md:justify-between'>
                     <div>
-                      <Text strong>{winner.username || winner.masked_name}</Text>
+                      <Text strong>
+                        {winner.username || winner.masked_name}
+                      </Text>
                       <div className='text-xs text-[var(--semi-color-text-2)]'>
-                        {t('用户ID')}：{winner.user_id || '-'} · {t('中奖时间')}：
-                        {formatLotteryTime(winner.won_at)}
+                        {t('用户ID')}：{winner.user_id || '-'} · {t('中奖时间')}
+                        ：{formatLotteryTime(winner.won_at)}
                       </div>
                     </div>
-                    <Tag color='blue'>{t('{{count}} 个奖品', { count: prizes.length })}</Tag>
+                    <Tag color='blue'>
+                      {t('{{count}} 个奖品', { count: prizes.length })}
+                    </Tag>
                   </div>
                   <div className='grid grid-cols-1 gap-2 md:grid-cols-2'>
                     {prizes.map((prize) => (
@@ -1107,7 +1175,8 @@ export default function Lottery() {
     {
       title: t('轮次'),
       dataIndex: 'round',
-      render: (round) => formatLotteryRoundLabel(resultsLottery?.mode, round, t),
+      render: (round) =>
+        formatLotteryRoundLabel(resultsLottery?.mode, round, t),
     },
     {
       title: t('开奖时间'),
@@ -1122,7 +1191,7 @@ export default function Lottery() {
     {
       title: t('中奖人数'),
       dataIndex: 'winners',
-      render: (winners) => (winners?.length || 0),
+      render: (winners) => winners?.length || 0,
     },
   ];
 
@@ -1139,7 +1208,11 @@ export default function Lottery() {
         </Tooltip>
       ),
     },
-    { title: t('兑换码'), dataIndex: 'code', render: (code) => <Text copyable>{code}</Text> },
+    {
+      title: t('兑换码'),
+      dataIndex: 'code',
+      render: (code) => <Text copyable>{code}</Text>,
+    },
     {
       title: t('中奖时间'),
       dataIndex: 'won_at',
@@ -1173,146 +1246,148 @@ export default function Lottery() {
             <Empty description={t('抽奖功能当前未开启')} />
           </Card>
         ) : (
-        <Tabs type='card'>
-          <TabPane
-            itemKey='activities'
-            tab={
-              <span className='inline-flex items-center gap-1'>
-                <Trophy size={16} />
-                {t('抽奖活动')}
-              </span>
-            }
-          >
-            <div className='mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between'>
-              <Select
-                value={publicDrawStatus}
-                onChange={(value) => setPublicDrawStatus(value || 'all')}
-                style={{ width: 160 }}
-              >
-                <Select.Option value='all'>{t('全部抽奖')}</Select.Option>
-                <Select.Option value='undrawn'>{t('未开奖')}</Select.Option>
-                <Select.Option value='drawn'>{t('已开奖')}</Select.Option>
-              </Select>
-            </div>
-            {lotteries.length === 0 ? (
-              <Empty description={t('暂无可参与的抽奖活动')} />
-            ) : (
-              <div className='grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3'>
-                {lotteries.map((lottery) => (
-                  <LotteryCard
-                    key={lottery.id}
-                    lottery={lottery}
-                    joining={joining}
-                    onJoin={handleJoin}
-                    t={t}
-                  />
-                ))}
-              </div>
-            )}
-          </TabPane>
-          <TabPane
-            itemKey='prizes'
-            tab={
-              <span className='inline-flex items-center gap-1'>
-                <Gift size={16} />
-                {t('我的奖品')}
-              </span>
-            }
-          >
-            <Table
-              columns={prizeColumns}
-              dataSource={myPrizes}
-              rowKey='id'
-              pagination={false}
-              empty={<Empty description={t('暂无中奖记录')} />}
-            />
-          </TabPane>
-          {userIsAdmin && (
+          <Tabs type='card'>
             <TabPane
-              itemKey='admin'
+              itemKey='activities'
               tab={
                 <span className='inline-flex items-center gap-1'>
-                  <CalendarClock size={16} />
-                  {t('抽奖管理')}
+                  <Trophy size={16} />
+                  {t('抽奖活动')}
                 </span>
               }
             >
-              <div className='mb-3 flex flex-col gap-2 md:flex-row'>
-                <Input
-                  value={adminKeyword}
-                  onChange={(value) => {
-                    setAdminKeyword(value);
-                    setAdminPage(1);
-                  }}
-                  showClear
-                  placeholder={t('搜索活动或奖品')}
-                  style={{ flex: 1 }}
-                />
+              <div className='mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between'>
                 <Select
-                  value={adminMode}
-                  onChange={(value) => {
-                    setAdminMode(value || '');
-                    setAdminPage(1);
-                  }}
-                  placeholder={t('模式')}
-                  style={{ width: 140 }}
+                  value={publicDrawStatus}
+                  onChange={(value) => setPublicDrawStatus(value || 'all')}
+                  style={{ width: 160 }}
                 >
-                  <Select.Option value=''>{t('全部模式')}</Select.Option>
-                  <Select.Option value='once'>{t('一次性抽奖')}</Select.Option>
-                  <Select.Option value='scheduled'>
-                    {t('定时抽奖')}
-                  </Select.Option>
-                </Select>
-                <Select
-                  value={adminStatus}
-                  onChange={(value) => {
-                    setAdminStatus(value || '');
-                    setAdminPage(1);
-                  }}
-                  placeholder={t('状态')}
-                  style={{ width: 140 }}
-                >
-                  <Select.Option value=''>{t('全部状态')}</Select.Option>
-                  <Select.Option value='1'>{t('启用')}</Select.Option>
-                  <Select.Option value='2'>{t('停用')}</Select.Option>
-                  <Select.Option value='3'>{t('已删除')}</Select.Option>
-                </Select>
-                <Select
-                  value={adminDrawStatus}
-                  onChange={(value) => {
-                    setAdminDrawStatus(value || 'all');
-                    setAdminPage(1);
-                  }}
-                  placeholder={t('开奖状态')}
-                  style={{ width: 140 }}
-                >
-                  <Select.Option value='all'>{t('全部开奖')}</Select.Option>
+                  <Select.Option value='all'>{t('全部抽奖')}</Select.Option>
                   <Select.Option value='undrawn'>{t('未开奖')}</Select.Option>
                   <Select.Option value='drawn'>{t('已开奖')}</Select.Option>
                 </Select>
-                <Button type='primary' onClick={openCreateModal}>
-                  {t('新建抽奖')}
-                </Button>
               </div>
+              {lotteries.length === 0 ? (
+                <Empty description={t('暂无可参与的抽奖活动')} />
+              ) : (
+                <div className='grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3'>
+                  {lotteries.map((lottery) => (
+                    <LotteryCard
+                      key={lottery.id}
+                      lottery={lottery}
+                      joining={joining}
+                      onJoin={handleJoin}
+                      t={t}
+                    />
+                  ))}
+                </div>
+              )}
+            </TabPane>
+            <TabPane
+              itemKey='prizes'
+              tab={
+                <span className='inline-flex items-center gap-1'>
+                  <Gift size={16} />
+                  {t('我的奖品')}
+                </span>
+              }
+            >
               <Table
-                columns={adminColumns}
-                dataSource={adminLotteries}
+                columns={prizeColumns}
+                dataSource={myPrizes}
                 rowKey='id'
-                pagination={{
-                  currentPage: adminPage,
-                  pageSize: adminPageSize,
-                  total: adminTotal,
-                  showSizeChanger: true,
-                  onPageChange: setAdminPage,
-                  onPageSizeChange: (size) => {
-                    setAdminPageSize(size);
-                    setAdminPage(1);
-                  },
-                }}
+                pagination={false}
+                empty={<Empty description={t('暂无中奖记录')} />}
               />
             </TabPane>
-          )}
-        </Tabs>
+            {userIsAdmin && (
+              <TabPane
+                itemKey='admin'
+                tab={
+                  <span className='inline-flex items-center gap-1'>
+                    <CalendarClock size={16} />
+                    {t('抽奖管理')}
+                  </span>
+                }
+              >
+                <div className='mb-3 flex flex-col gap-2 md:flex-row'>
+                  <Input
+                    value={adminKeyword}
+                    onChange={(value) => {
+                      setAdminKeyword(value);
+                      setAdminPage(1);
+                    }}
+                    showClear
+                    placeholder={t('搜索活动或奖品')}
+                    style={{ flex: 1 }}
+                  />
+                  <Select
+                    value={adminMode}
+                    onChange={(value) => {
+                      setAdminMode(value || '');
+                      setAdminPage(1);
+                    }}
+                    placeholder={t('模式')}
+                    style={{ width: 140 }}
+                  >
+                    <Select.Option value=''>{t('全部模式')}</Select.Option>
+                    <Select.Option value='once'>
+                      {t('一次性抽奖')}
+                    </Select.Option>
+                    <Select.Option value='scheduled'>
+                      {t('定时抽奖')}
+                    </Select.Option>
+                  </Select>
+                  <Select
+                    value={adminStatus}
+                    onChange={(value) => {
+                      setAdminStatus(value || '');
+                      setAdminPage(1);
+                    }}
+                    placeholder={t('状态')}
+                    style={{ width: 140 }}
+                  >
+                    <Select.Option value=''>{t('全部状态')}</Select.Option>
+                    <Select.Option value='1'>{t('启用')}</Select.Option>
+                    <Select.Option value='2'>{t('停用')}</Select.Option>
+                    <Select.Option value='3'>{t('已删除')}</Select.Option>
+                  </Select>
+                  <Select
+                    value={adminDrawStatus}
+                    onChange={(value) => {
+                      setAdminDrawStatus(value || 'all');
+                      setAdminPage(1);
+                    }}
+                    placeholder={t('开奖状态')}
+                    style={{ width: 140 }}
+                  >
+                    <Select.Option value='all'>{t('全部开奖')}</Select.Option>
+                    <Select.Option value='undrawn'>{t('未开奖')}</Select.Option>
+                    <Select.Option value='drawn'>{t('已开奖')}</Select.Option>
+                  </Select>
+                  <Button type='primary' onClick={openCreateModal}>
+                    {t('新建抽奖')}
+                  </Button>
+                </div>
+                <Table
+                  columns={adminColumns}
+                  dataSource={adminLotteries}
+                  rowKey='id'
+                  pagination={{
+                    currentPage: adminPage,
+                    pageSize: adminPageSize,
+                    total: adminTotal,
+                    showSizeChanger: true,
+                    onPageChange: setAdminPage,
+                    onPageSizeChange: (size) => {
+                      setAdminPageSize(size);
+                      setAdminPage(1);
+                    },
+                  }}
+                />
+              </TabPane>
+            )}
+          </Tabs>
         )}
       </Spin>
 
@@ -1413,12 +1488,29 @@ export default function Lottery() {
           onValueChange={handleFormValuesChange}
           initValues={form}
         >
-          <Form.Input field='title' label={t('活动标题')} disabled={detailOnly} />
-          <Form.Input field='prize_name' label={t('奖品名称')} disabled={detailOnly} />
-          <Form.TextArea field='description' label={t('活动说明')} rows={3} disabled={detailOnly} />
+          <Form.Input
+            field='title'
+            label={t('活动标题')}
+            disabled={detailOnly}
+          />
+          <Form.Input
+            field='prize_name'
+            label={t('奖品名称')}
+            disabled={detailOnly}
+          />
+          <Form.TextArea
+            field='description'
+            label={t('活动说明')}
+            rows={3}
+            disabled={detailOnly}
+          />
           <Form.Select field='mode' label={t('抽奖模式')} disabled={detailOnly}>
-            <Form.Select.Option value='once'>{t('一次性抽奖')}</Form.Select.Option>
-            <Form.Select.Option value='scheduled'>{t('定时抽奖')}</Form.Select.Option>
+            <Form.Select.Option value='once'>
+              {t('一次性抽奖')}
+            </Form.Select.Option>
+            <Form.Select.Option value='scheduled'>
+              {t('定时抽奖')}
+            </Form.Select.Option>
           </Form.Select>
           <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
             <Form.InputNumber
@@ -1500,7 +1592,10 @@ export default function Lottery() {
                   value={form.registration_start}
                   disabled={detailOnly}
                   onChange={(value) =>
-                    setForm((current) => ({ ...current, registration_start: value }))
+                    setForm((current) => ({
+                      ...current,
+                      registration_start: value,
+                    }))
                   }
                   style={{ width: '100%' }}
                 />
@@ -1511,7 +1606,10 @@ export default function Lottery() {
                   value={form.registration_end}
                   disabled={detailOnly}
                   onChange={(value) =>
-                    setForm((current) => ({ ...current, registration_end: value }))
+                    setForm((current) => ({
+                      ...current,
+                      registration_end: value,
+                    }))
                   }
                   style={{ width: '100%' }}
                 />
@@ -1538,7 +1636,11 @@ export default function Lottery() {
               >
                 {WEEKDAYS.map((day) => (
                   <Form.Select.Option key={day} value={day}>
-                    {t(['周日', '周一', '周二', '周三', '周四', '周五', '周六'][day])}
+                    {t(
+                      ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][
+                        day
+                      ],
+                    )}
                   </Form.Select.Option>
                 ))}
               </Form.Select>
@@ -1575,7 +1677,9 @@ export default function Lottery() {
             <Space>
               <Users size={16} />
               <Text type='secondary' size='small'>
-                {t('兑换码数量需要大于中奖人数，并满足中奖人数乘以每人奖品数。')}
+                {t(
+                  '兑换码数量需要大于中奖人数，并满足中奖人数乘以每人奖品数。',
+                )}
               </Text>
             </Space>
           </div>

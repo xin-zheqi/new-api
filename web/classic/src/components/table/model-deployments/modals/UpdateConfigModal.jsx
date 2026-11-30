@@ -211,7 +211,7 @@ const UpdateConfigModal = ({ visible, onCancel, deployment, onSuccess, t }) => {
     >
       <div className='space-y-4 max-h-[600px] overflow-y-auto'>
         {/* Container Info */}
-        <Card className='border-0 bg-gray-50'>
+        <Card className='border-0 bg-semi-color-fill-0'>
           <div className='flex items-center justify-between'>
             <div>
               <Text strong className='text-base'>
@@ -393,7 +393,7 @@ const UpdateConfigModal = ({ visible, onCancel, deployment, onSuccess, t }) => {
                   ))}
 
                   {envVars.length === 0 && (
-                    <div className='text-center text-gray-500 py-4 border-2 border-dashed border-gray-300 rounded-lg'>
+                    <div className='text-center text-semi-color-text-2 py-4 border-2 border-dashed border-semi-color-border rounded-lg'>
                       <Text type='secondary'>{t('暂无环境变量')}</Text>
                     </div>
                   )}
@@ -452,7 +452,7 @@ const UpdateConfigModal = ({ visible, onCancel, deployment, onSuccess, t }) => {
                   ))}
 
                   {secretEnvVars.length === 0 && (
-                    <div className='text-center text-gray-500 py-4 border-2 border-dashed border-red-200 rounded-lg bg-red-50'>
+                    <div className='text-center text-semi-color-text-2 py-4 border-2 border-dashed border-red-200 rounded-lg bg-red-50'>
                       <Text type='secondary'>{t('暂无机密环境变量')}</Text>
                     </div>
                   )}

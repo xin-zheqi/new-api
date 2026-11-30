@@ -31,12 +31,14 @@ func setupWorkspaceActivityHTTPTest(t *testing.T, userId int) (*gorm.DB, *gorm.D
 	}
 	require.NoError(t, databases[0].AutoMigrate(&model.QuotaData{}))
 	require.NoError(t, databases[1].AutoMigrate(&model.Log{}))
-	previousDB, previousLogDB, previousExport := model.DB, model.LOG_DB, common.DataExportEnabled
+	previousDB, previousLogDB, previousExport, previousLogConsume := model.DB, model.LOG_DB, common.DataExportEnabled, common.LogConsumeEnabled
 	previousMainType, previousLogType := common.MainDatabaseType(), common.LogDatabaseType()
 	model.DB, model.LOG_DB, common.DataExportEnabled = databases[0], databases[1], true
+	common.LogConsumeEnabled = true
 	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB, common.DataExportEnabled = previousDB, previousLogDB, previousExport
+		common.LogConsumeEnabled = previousLogConsume
 		common.SetDatabaseTypes(previousMainType, previousLogType)
 	})
 	server := gin.New()
@@ -235,10 +237,76 @@ func TestWorkspaceActivityHTTPAcceptsOnlySupportedUsagePeriods(t *testing.T) {
 			require.True(t, output.Success)
 			require.NotNil(t, output.Data.Usage)
 			usage := output.Data.Usage
-			assert.Zero(t, usage.StartTimestamp%3600)
-			assert.Zero(t, usage.EndTimestamp%3600)
+			bucket := int64(3600)
+			if duration == 3600 {
+				bucket = 300
+			} else if duration == 10800 || duration == 18000 {
+				bucket = 900
+			}
+			assert.Equal(t, bucket, usage.BucketSeconds)
+			assert.Zero(t, usage.StartTimestamp%bucket)
+			assert.Zero(t, usage.EndTimestamp%bucket)
 			assert.Equal(t, duration, usage.EndTimestamp-usage.StartTimestamp)
 			assert.Empty(t, usage.Hourly)
+		})
+	}
+}
+
+func TestWorkspaceActivityHTTPDisabledConsumptionLogsRetainHourlyUsage(t *testing.T) {
+	db, _, server := setupWorkspaceActivityHTTPTest(t, 7)
+	common.LogConsumeEnabled = false
+	model.LOG_DB = nil
+	now := common.GetTimestamp()
+	hour := now - now%3600
+	require.NoError(t, db.Create(&model.QuotaData{UserID: 7, CreatedAt: hour, Count: 2, Quota: 30, TokenUsed: 40}).Error)
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/user/self/workspace/activity?usage=true&range_seconds=3600", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	var output struct {
+		Success bool                        `json:"success"`
+		Data    model.UserWorkspaceActivity `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &output))
+	require.True(t, output.Success)
+	require.NotNil(t, output.Data.Usage)
+	assert.EqualValues(t, 3600, output.Data.Usage.BucketSeconds)
+	assert.Equal(t, []model.WorkspaceActivityHour{{CreatedAt: hour, Quota: 30, Count: 2, TokenUsed: 40}}, output.Data.Usage.Hourly)
+}
+
+func TestWorkspaceActivityHTTPShortPeriodsUseRecordedSubhourBuckets(t *testing.T) {
+	for _, scenario := range []struct {
+		duration, bucket int64
+	}{
+		{duration: 3600, bucket: 300},
+		{duration: 10800, bucket: 900},
+		{duration: 18000, bucket: 900},
+	} {
+		t.Run(strconv.FormatInt(scenario.duration, 10), func(t *testing.T) {
+			_, logDB, server := setupWorkspaceActivityHTTPTest(t, 7)
+			now := common.GetTimestamp()
+			require.NoError(t, logDB.Create(&model.Log{UserId: 7, CreatedAt: now - 1, Type: model.LogTypeConsume, Quota: 300, PromptTokens: 10, CompletionTokens: 20}).Error)
+			require.NoError(t, logDB.Create(&model.Log{UserId: 7, CreatedAt: now - 1, Type: model.LogTypeError, Quota: 900}).Error)
+			require.NoError(t, logDB.Create(&model.Log{UserId: 8, CreatedAt: now - 1, Type: model.LogTypeConsume, Quota: 900}).Error)
+			response := httptest.NewRecorder()
+			server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/user/self/workspace/activity?usage=true&range_seconds="+strconv.FormatInt(scenario.duration, 10), nil))
+			require.Equal(t, http.StatusOK, response.Code)
+			var output struct {
+				Success bool                        `json:"success"`
+				Data    model.UserWorkspaceActivity `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &output))
+			require.True(t, output.Success)
+			require.NotNil(t, output.Data.Usage)
+			usage := output.Data.Usage
+			assert.Equal(t, scenario.bucket, usage.BucketSeconds)
+			assert.Zero(t, usage.StartTimestamp%scenario.bucket)
+			assert.Zero(t, usage.EndTimestamp%scenario.bucket)
+			assert.Equal(t, scenario.duration, usage.EndTimestamp-usage.StartTimestamp)
+			require.Len(t, usage.Hourly, 1)
+			assert.Equal(t, model.WorkspaceActivityHour{CreatedAt: (now - 1) / scenario.bucket * scenario.bucket, Quota: 300, Count: 1, TokenUsed: 30}, usage.Hourly[0])
+			assert.EqualValues(t, 300, usage.Quota)
+			assert.EqualValues(t, 1, usage.Count)
+			assert.EqualValues(t, 30, usage.TokenUsed)
 		})
 	}
 }

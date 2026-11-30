@@ -388,7 +388,7 @@ const EditTagModal = (props) => {
       width={600}
       onCancel={handleClose}
       footer={
-        <div className='flex justify-end bg-white'>
+        <div className='flex justify-end bg-semi-color-bg-1'>
           <Space>
             <Button
               theme='solid'
@@ -428,7 +428,7 @@ const EditTagModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('标签信息')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('标签的基本配置')}
                     </div>
                   </div>
@@ -462,7 +462,7 @@ const EditTagModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('模型配置')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('模型选择和映射设置')}
                     </div>
                   </div>
@@ -572,7 +572,7 @@ const EditTagModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('高级设置')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('渠道的高级配置选项')}
                     </div>
                   </div>
@@ -721,7 +721,7 @@ const EditTagModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('分组设置')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('用户分组配置')}
                     </div>
                   </div>

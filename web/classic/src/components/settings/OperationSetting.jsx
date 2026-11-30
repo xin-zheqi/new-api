@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Card, Spin } from '@douyinfe/semi-ui';
 import SettingsGeneral from '../../pages/Setting/Operation/SettingsGeneral';
 import SettingsHeaderNavModules from '../../pages/Setting/Operation/SettingsHeaderNavModules';
@@ -95,6 +95,20 @@ const OperationSetting = () => {
   });
 
   let [loading, setLoading] = useState(false);
+  const navigationSaveInProgress = useRef(false);
+  const [navigationSaving, setNavigationSaving] = useState(false);
+
+  // Both navigation forms update HeaderNavModules. Keep one save active until
+  // its refreshed options reach the sibling form, preventing stale overwrites.
+  function acquireNavigationSave() {
+    if (navigationSaveInProgress.current || loading) return null;
+    navigationSaveInProgress.current = true;
+    setNavigationSaving(true);
+    return () => {
+      navigationSaveInProgress.current = false;
+      setNavigationSaving(false);
+    };
+  }
 
   const getOptions = async () => {
     const res = await API.get('/api/option/');
@@ -139,11 +153,21 @@ const OperationSetting = () => {
         </Card>
         {/* 顶栏模块管理 */}
         <div style={{ marginTop: '10px' }}>
-          <SettingsHeaderNavModules options={inputs} refresh={onRefresh} />
+          <SettingsHeaderNavModules
+            options={inputs}
+            refresh={onRefresh}
+            acquireSave={acquireNavigationSave}
+            saveLocked={navigationSaving || loading}
+          />
         </div>
         {/* 左侧边栏模块管理（管理员） */}
         <div style={{ marginTop: '10px' }}>
-          <SettingsSidebarModulesAdmin options={inputs} refresh={onRefresh} />
+          <SettingsSidebarModulesAdmin
+            options={inputs}
+            refresh={onRefresh}
+            acquireSave={acquireNavigationSave}
+            saveLocked={navigationSaving || loading}
+          />
         </div>
         {/* 屏蔽词过滤设置 */}
         <Card style={{ marginTop: '10px' }}>

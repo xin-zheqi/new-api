@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useEffect, useState, useContext, useMemo } from 'react';
 import {
   Button,
   Card,
@@ -30,112 +30,82 @@ import {
 import { API, showError, showSuccess } from '../../../helpers';
 import { useTranslation } from 'react-i18next';
 import { StatusContext } from '../../../context/Status';
-import { isImmersiveHome } from '../../../helpers/headerNavModules';
+import {
+  isImmersiveHome,
+  parseHeaderNavModules,
+} from '../../../helpers/headerNavModules';
 
 const { Text } = Typography;
+
+const DEFAULT_HEADER_MODULES = {
+  home: true,
+  homeImmersive: false,
+  console: true,
+  balance: true,
+  groupStatus: true,
+  docs: true,
+  about: true,
+};
 
 export default function SettingsHeaderNavModules(props) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
+  const saveLocked = loading || props.saveLocked;
   const [statusState, statusDispatch] = useContext(StatusContext);
 
   // 顶栏模块管理状态
-  const [headerNavModules, setHeaderNavModules] = useState({
-    home: true,
-    homeImmersive: false,
-    console: true,
-    balance: true,
-    pricing: {
-      enabled: true,
-      requireAuth: false, // 默认不需要登录鉴权
-    },
-    groupStatus: true,
-    docs: true,
-    about: true,
-  });
-
-  const buildDefaultHeaderNavModules = () => ({
-    home: true,
-    homeImmersive: false,
-    console: true,
-    balance: true,
-    pricing: {
-      enabled: true,
-      requireAuth: false,
-    },
-    groupStatus: true,
-    docs: true,
-    about: true,
-  });
-
-  const normalizeHeaderNavModules = (modules) => {
-    const defaults = buildDefaultHeaderNavModules();
-    const normalized = { ...defaults, ...modules };
-    normalized.homeImmersive = isImmersiveHome(
-      { HeaderNavModules: modules },
-      '/',
+  const [headerNavModules, setHeaderNavModules] = useState(
+    DEFAULT_HEADER_MODULES,
+  );
+  const savedHeaderValues = useMemo(() => {
+    const modules = parseHeaderNavModules(props.options?.HeaderNavModules);
+    const values = Object.fromEntries(
+      Object.entries(DEFAULT_HEADER_MODULES).map(([key, fallback]) => [
+        key,
+        modules[key] ?? fallback,
+      ]),
     );
-
-    // 处理向后兼容性：如果pricing是boolean，转换为对象格式
-    if (typeof normalized.pricing === 'boolean') {
-      normalized.pricing = {
-        enabled: normalized.pricing,
-        requireAuth: false, // 默认不需要登录鉴权
-      };
-    } else {
-      normalized.pricing = {
-        ...defaults.pricing,
-        ...(normalized.pricing || {}),
-      };
+    values.homeImmersive = isImmersiveHome({ HeaderNavModules: modules }, '/');
+    if (typeof values.groupStatus === 'object') {
+      values.groupStatus = values.groupStatus?.enabled !== false;
     }
-
-    if (typeof normalized.groupStatus === 'object') {
-      normalized.groupStatus = normalized.groupStatus?.enabled !== false;
-    }
-
-    return normalized;
-  };
+    return JSON.stringify(values);
+  }, [props.options?.HeaderNavModules]);
 
   // 处理顶栏模块配置变更
   function handleHeaderNavModuleChange(moduleKey) {
     return (checked) => {
-      const newModules = { ...headerNavModules };
-      if (moduleKey === 'pricing') {
-        // 对于pricing模块，只更新enabled属性
-        newModules[moduleKey] = {
-          ...newModules[moduleKey],
-          enabled: checked,
-        };
-      } else {
-        newModules[moduleKey] = checked;
-      }
-      setHeaderNavModules(newModules);
+      setHeaderNavModules({ ...headerNavModules, [moduleKey]: checked });
     };
-  }
-
-  // 处理模型广场权限控制变更
-  function handlePricingAuthChange(checked) {
-    const newModules = { ...headerNavModules };
-    newModules.pricing = {
-      ...newModules.pricing,
-      requireAuth: checked,
-    };
-    setHeaderNavModules(newModules);
   }
 
   // 重置顶栏模块为默认配置
   function resetHeaderNavModules() {
-    setHeaderNavModules(buildDefaultHeaderNavModules());
+    setHeaderNavModules(DEFAULT_HEADER_MODULES);
     showSuccess(t('已重置为默认配置'));
   }
 
   // 保存配置
   async function onSubmit() {
+    if (saveLocked) return;
+    const releaseSave = props.acquireSave?.();
+    if (props.acquireSave && !releaseSave) return;
     setLoading(true);
     try {
+      // Catalog controls live in sidebar settings but retain the established
+      // storage/API contract. Only write fields owned by this header form.
+      const raw =
+        statusState.status?.HeaderNavModules ?? props.options?.HeaderNavModules;
+      const persisted = parseHeaderNavModules(raw);
+      const value = JSON.stringify({
+        ...persisted,
+        ...Object.fromEntries(
+          moduleConfigs.map(({ key }) => [key, headerNavModules[key]]),
+        ),
+      });
       const res = await API.put('/api/option/', {
         key: 'HeaderNavModules',
-        value: JSON.stringify(headerNavModules),
+        value,
       });
       const { success, message } = res.data;
       if (success) {
@@ -146,7 +116,7 @@ export default function SettingsHeaderNavModules(props) {
           type: 'set',
           payload: {
             ...statusState.status,
-            HeaderNavModules: JSON.stringify(headerNavModules),
+            HeaderNavModules: value,
           },
         });
 
@@ -161,22 +131,14 @@ export default function SettingsHeaderNavModules(props) {
       showError(t('保存失败，请重试'));
     } finally {
       setLoading(false);
+      releaseSave?.();
     }
   }
 
   useEffect(() => {
-    // 从 props.options 中获取配置
-    if (props.options && props.options.HeaderNavModules) {
-      try {
-        const modules = JSON.parse(props.options.HeaderNavModules);
-
-        setHeaderNavModules(normalizeHeaderNavModules(modules));
-      } catch (error) {
-        // 使用默认配置
-        setHeaderNavModules(buildDefaultHeaderNavModules());
-      }
-    }
-  }, [props.options]);
+    // A catalog-only save must not discard an unsaved header draft.
+    setHeaderNavModules(JSON.parse(savedHeaderValues));
+  }, [savedHeaderValues]);
 
   // 模块配置数据
   const moduleConfigs = [
@@ -199,12 +161,6 @@ export default function SettingsHeaderNavModules(props) {
       key: 'balance',
       title: t('余额查询'),
       description: t('公开查询 API Key 的额度与使用情况'),
-    },
-    {
-      key: 'pricing',
-      title: t('模型广场'),
-      description: t('模型定价，需要登录访问'),
-      hasSubConfig: true, // 标识该模块有子配置
     },
     {
       key: 'groupStatus',
@@ -278,72 +234,13 @@ export default function SettingsHeaderNavModules(props) {
                   <div style={{ marginLeft: '16px' }}>
                     <Switch
                       aria-label={module.title}
-                      checked={
-                        module.key === 'pricing'
-                          ? headerNavModules[module.key]?.enabled
-                          : headerNavModules[module.key]
-                      }
+                      checked={headerNavModules[module.key]}
+                      disabled={saveLocked}
                       onChange={handleHeaderNavModuleChange(module.key)}
                       size='default'
                     />
                   </div>
                 </div>
-
-                {/* 为模型广场添加权限控制子开关 */}
-                {module.key === 'pricing' &&
-                  (module.key === 'pricing'
-                    ? headerNavModules[module.key]?.enabled
-                    : headerNavModules[module.key]) && (
-                    <div
-                      style={{
-                        borderTop: '1px solid var(--semi-color-border)',
-                        marginTop: '12px',
-                        paddingTop: '12px',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                        }}
-                      >
-                        <div style={{ flex: 1, textAlign: 'left' }}>
-                          <div
-                            style={{
-                              fontWeight: '500',
-                              fontSize: '12px',
-                              color: 'var(--semi-color-text-1)',
-                              marginBottom: '2px',
-                            }}
-                          >
-                            {t('需要登录访问')}
-                          </div>
-                          <Text
-                            type='secondary'
-                            size='small'
-                            style={{
-                              fontSize: '11px',
-                              color: 'var(--semi-color-text-2)',
-                              lineHeight: '1.4',
-                              display: 'block',
-                            }}
-                          >
-                            {t('开启后未登录用户无法访问模型广场')}
-                          </Text>
-                        </div>
-                        <div style={{ marginLeft: '16px' }}>
-                          <Switch
-                            checked={
-                              headerNavModules.pricing?.requireAuth || false
-                            }
-                            onChange={handlePricingAuthChange}
-                            size='default'
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
               </Card>
             </Col>
           ))}
@@ -363,6 +260,7 @@ export default function SettingsHeaderNavModules(props) {
             size='default'
             type='tertiary'
             onClick={resetHeaderNavModules}
+            disabled={saveLocked}
             style={{
               borderRadius: '6px',
               fontWeight: '500',
@@ -375,6 +273,7 @@ export default function SettingsHeaderNavModules(props) {
             type='primary'
             onClick={onSubmit}
             loading={loading}
+            disabled={saveLocked}
             style={{
               borderRadius: '6px',
               fontWeight: '500',

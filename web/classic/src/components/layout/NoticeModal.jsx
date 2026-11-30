@@ -181,7 +181,7 @@ const NoticeModal = ({
                 extra={
                   item.extra ? (
                     <SafeHtml
-                      className='text-xs text-gray-500'
+                      className='text-xs text-semi-color-text-2'
                       html={htmlExtra}
                     />
                   ) : null

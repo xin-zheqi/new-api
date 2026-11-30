@@ -434,7 +434,7 @@ const EditTokenModal = (props) => {
       visible={props.visiable}
       width={isMobile ? '100%' : 600}
       footer={
-        <div className='flex justify-end bg-white'>
+        <div className='flex justify-end bg-semi-color-bg-1'>
           <Space>
             <Button
               theme='solid'
@@ -478,7 +478,7 @@ const EditTokenModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('基本信息')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('设置令牌的基本信息')}
                     </div>
                   </div>
@@ -527,7 +527,7 @@ const EditTokenModal = (props) => {
                           showClear
                           style={{ width: '100%' }}
                         />
-                        <div className='mt-1 text-xs text-gray-500'>
+                        <div className='mt-1 text-xs text-semi-color-text-2'>
                           {t(
                             '请求时会按下方顺序使用第一个拥有该模型可用渠道的分组',
                           )}
@@ -557,7 +557,7 @@ const EditTokenModal = (props) => {
                           return (
                             <div
                               key={`${group}-${index}`}
-                              className='flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2'
+                              className='flex items-center gap-2 rounded-lg border border-semi-color-border bg-semi-color-fill-0 px-3 py-2'
                             >
                               <Text type='tertiary' size='small'>
                                 {index + 1}
@@ -566,7 +566,7 @@ const EditTokenModal = (props) => {
                                 <div className='truncate text-sm font-medium'>
                                   {info?.label || group}
                                 </div>
-                                <div className='truncate text-xs text-gray-500'>
+                                <div className='truncate text-xs text-semi-color-text-2'>
                                   {group}
                                 </div>
                               </div>
@@ -703,7 +703,7 @@ const EditTokenModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('额度设置')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('设置令牌可用额度和数量')}
                     </div>
                   </div>
@@ -727,7 +727,7 @@ const EditTokenModal = (props) => {
                       }}
                       style={{ width: '100%' }}
                     />
-                    <div className='text-xs text-gray-500 mt-1'>
+                    <div className='text-xs text-semi-color-text-2 mt-1'>
                       {t(
                         '总额度与日、周、月额度只能选择一种，周期额度会自动重置。',
                       )}
@@ -843,7 +843,7 @@ const EditTokenModal = (props) => {
                   </Avatar>
                   <div>
                     <Text className='text-lg font-medium'>{t('访问限制')}</Text>
-                    <div className='text-xs text-gray-600'>
+                    <div className='text-xs text-semi-color-text-2'>
                       {t('设置令牌的访问限制')}
                     </div>
                   </div>

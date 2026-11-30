@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 import React from 'react';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -156,6 +157,32 @@ test('sidebar and workbench consumers share one preferences request', async () =
   render(<SharedNavigationFixture />);
   await waitFor(() => expect(screen.getAllByText('Ready')).toHaveLength(2));
   expect(API.get).toHaveBeenCalledExactlyOnceWith('/api/user/self');
+});
+
+test('workbench waits for current site visibility even when user preferences arrive first', async () => {
+  let status;
+  const { result, rerender } = renderHook(useWorkspaceNavigation, {
+    wrapper: ({ children }) => (
+      <StatusContext.Provider value={[{ status }, () => {}]}>
+        <WorkspaceNavigationProvider>{children}</WorkspaceNavigationProvider>
+      </StatusContext.Provider>
+    ),
+  });
+  await act(async () => {});
+  expect(result.current.loading).toBe(true);
+
+  status = {
+    ...enabledFeatures,
+    SidebarModulesAdmin: JSON.stringify({
+      console: { log: false, token: false },
+    }),
+  };
+  rerender();
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  const items = result.current.sections.flatMap((section) => section.items);
+  expect(items.some((item) => ['log', 'token'].includes(item.itemKey))).toBe(
+    false,
+  );
 });
 
 test('mounting the workbench after sidebar preferences finish does not fetch the same preferences again', async () => {

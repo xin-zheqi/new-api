@@ -527,12 +527,12 @@ const SubscriptionPlansCard = ({
                             )}
                           </div>
                           {isActive && (
-                            <span className='text-gray-500'>
+                            <span className='text-semi-color-text-2'>
                               {t('剩余')} {remainDays} {t('天')}
                             </span>
                           )}
                         </div>
-                        <div className='classic-subscription-details text-xs text-gray-500 mb-2'>
+                        <div className='classic-subscription-details text-xs text-semi-color-text-2 mb-2'>
                           {isActive
                             ? t('至')
                             : isCancelled
@@ -543,7 +543,7 @@ const SubscriptionPlansCard = ({
                           ).toLocaleString()}
                         </div>
                         {isActive && subscription?.next_reset_time > 0 && (
-                          <div className='classic-subscription-details text-xs text-gray-500 mb-2'>
+                          <div className='classic-subscription-details text-xs text-semi-color-text-2 mb-2'>
                             {t('下一次重置')}:{' '}
                             {new Date(
                               subscription.next_reset_time * 1000,
@@ -603,7 +603,7 @@ const SubscriptionPlansCard = ({
                 )}
               </>
             ) : (
-              <div className='text-xs text-gray-500'>
+              <div className='text-xs text-semi-color-text-2'>
                 {t('购买套餐后即可享受模型权益')}
               </div>
             )}
@@ -762,7 +762,7 @@ const SubscriptionPlansCard = ({
               </div>
             </section>
           ) : !mySubscriptionsOnly ? (
-            <div className='text-center text-gray-400 text-sm py-4'>
+            <div className='text-center text-semi-color-text-2 text-sm py-4'>
               {t('暂无可购买套餐')}
             </div>
           ) : null}

@@ -269,8 +269,12 @@ func TestWorkspaceActivityIndexedQueryPlans(t *testing.T) {
 			require.Len(t, result.Logs.Items, 5)
 			require.Len(t, result.Usage.Hourly, 27)
 			assert.EqualValues(t, 27, result.Usage.Count)
+			detailed, err := GetUserWorkspaceActivity(context.Background(), 41, WorkspaceActivityOptions{Usage: true, Now: now, StartTimestamp: now - 3600, EndTimestamp: now, UsageBucketSeconds: 300})
+			require.NoError(t, err)
+			require.Len(t, detailed.Usage.Hourly, 2)
+			assert.EqualValues(t, 2, detailed.Usage.Count)
 			queries := append([]string(nil), recorder.statements...)
-			require.Len(t, queries, 2)
+			require.Len(t, queries, 3)
 			for _, query := range queries {
 				target, index := logDB, "idx_logs_user_created_at_id"
 				if strings.Contains(query, "quota_data") {
@@ -284,7 +288,11 @@ func TestWorkspaceActivityIndexedQueryPlans(t *testing.T) {
 					for _, row := range rows {
 						plan += row.Detail + "\n"
 					}
-					assert.NotContains(t, plan, "TEMP B-TREE")
+					// Numeric subhour grouping can sort the few resulting buckets;
+					// its input scan must still use the user/time index below.
+					if !strings.Contains(query, " % ") {
+						assert.NotContains(t, plan, "TEMP B-TREE")
+					}
 				case "mysql":
 					require.NoError(t, target.Raw("EXPLAIN FORMAT=JSON "+query).Scan(&plan).Error)
 					assert.Contains(t, plan, `"key": "`+index+`"`, "the selected key, not only possible_keys, must constrain user and time")

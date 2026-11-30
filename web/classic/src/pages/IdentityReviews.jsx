@@ -85,29 +85,29 @@ const IdentityReviews = () => {
         ) : (
           users.map((user) => (
             <Card key={user.id} className='mb-3'>
-            <div className='flex flex-wrap items-center gap-3'>
-              <div className='flex-1 min-w-[180px]'>
-                <Typography.Text strong>
-                  {user.display_name || user.username}
-                </Typography.Text>
-                <div className='text-xs text-gray-500'>
-                  {user.email || user.username}
+              <div className='flex flex-wrap items-center gap-3'>
+                <div className='flex-1 min-w-[180px]'>
+                  <Typography.Text strong>
+                    {user.display_name || user.username}
+                  </Typography.Text>
+                  <div className='text-xs text-semi-color-text-2'>
+                    {user.email || user.username}
+                  </div>
                 </div>
+                <Badge>
+                  {labels[user.identity_requested] || user.identity_requested}
+                </Badge>
+                <Button
+                  theme='solid'
+                  type='primary'
+                  onClick={() => review(user.id, 'approve')}
+                >
+                  {t('Approve')}
+                </Button>
+                <Button type='danger' onClick={() => review(user.id, 'reject')}>
+                  {t('Reject')}
+                </Button>
               </div>
-              <Badge>
-                {labels[user.identity_requested] || user.identity_requested}
-              </Badge>
-              <Button
-                theme='solid'
-                type='primary'
-                onClick={() => review(user.id, 'approve')}
-              >
-                {t('Approve')}
-              </Button>
-              <Button type='danger' onClick={() => review(user.id, 'reject')}>
-                {t('Reject')}
-              </Button>
-            </div>
             </Card>
           ))
         )}

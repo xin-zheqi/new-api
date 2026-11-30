@@ -21,13 +21,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import SkeletonWrapper from '../components/SkeletonWrapper';
 
-const Navigation = ({
-  mainNavLinks,
-  isMobile,
-  isLoading,
-  userState,
-  pricingRequireAuth,
-}) => {
+const Navigation = ({ mainNavLinks, isMobile, isLoading, userState }) => {
   const renderNavLinks = () => {
     const baseClasses =
       'classic-nav-link flex-shrink-0 flex items-center gap-1 font-medium';
@@ -36,37 +30,42 @@ const Navigation = ({
 
     const commonLinkClasses = `${baseClasses} ${spacingClasses} ${hoverClasses}`;
 
-    return mainNavLinks.map((link) => {
-      const linkContent = <span>{link.text}</span>;
+    // Wynn keeps the catalog under Service access. The shared link source is
+    // also used by the console, so remove it only from this header renderer.
+    return mainNavLinks
+      .filter((link) => link.itemKey !== 'pricing')
+      .map((link) => {
+        const linkContent = <span>{link.text}</span>;
 
-      if (link.isExternal) {
+        if (link.isExternal) {
+          return (
+            <a
+              key={link.itemKey}
+              href={link.externalLink}
+              target='_blank'
+              rel='noopener noreferrer'
+              className={commonLinkClasses}
+            >
+              {linkContent}
+            </a>
+          );
+        }
+
+        let targetPath = link.to;
+        if (link.itemKey === 'console' && !userState.user) {
+          targetPath = '/login';
+        }
+
         return (
-          <a
+          <Link
             key={link.itemKey}
-            href={link.externalLink}
-            target='_blank'
-            rel='noopener noreferrer'
+            to={targetPath}
             className={commonLinkClasses}
           >
             {linkContent}
-          </a>
+          </Link>
         );
-      }
-
-      let targetPath = link.to;
-      if (link.itemKey === 'console' && !userState.user) {
-        targetPath = '/login';
-      }
-      if (link.itemKey === 'pricing' && pricingRequireAuth && !userState.user) {
-        targetPath = '/login';
-      }
-
-      return (
-        <Link key={link.itemKey} to={targetPath} className={commonLinkClasses}>
-          {linkContent}
-        </Link>
-      );
-    });
+      });
   };
 
   return (

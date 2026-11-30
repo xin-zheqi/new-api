@@ -23,6 +23,7 @@ body {
   --classic-control-radius: 4px;
   --classic-panel-radius: 4px;
   --classic-accent: #174a7e;
+  --classic-on-primary: #ffffff;
   --classic-success-text: #167442;
   --classic-warning-text: #945500;
   --classic-panel-shadow: none;
@@ -61,6 +62,7 @@ body {
 
 body[theme-mode='dark'] {
   --classic-accent: #8cbdf4;
+  --classic-on-primary: #161719;
   --classic-success-text: #76d59f;
   --classic-warning-text: #efbc65;
   --classic-panel-shadow: none;
@@ -88,6 +90,77 @@ body[theme-mode='dark'] {
   --semi-color-fill-0: #292b2e;
   --semi-color-fill-1: #33363b;
   --semi-color-fill-2: #3e4248;
+}
+
+/* Semi's default controls use transparent borders on a pale fill, which
+   disappears against white panels in light mode. Give interactive controls a
+   quiet edge while leaving error, warning, disabled and borderless states to
+   Semi's semantic styles. */
+body:not([theme-mode='dark'])
+  :is(
+    .semi-input-wrapper:not(.semi-input-wrapper-disabled):not(
+        .semi-input-wrapper-error
+      ):not(.semi-input-wrapper-warning):not(.semi-input-wrapper-readonly):not(
+        .semi-input-borderless
+      ),
+    .semi-input-textarea-wrapper:not(.semi-input-textarea-wrapper-disabled):not(
+        .semi-input-textarea-wrapper-error
+      ):not(.semi-input-textarea-wrapper-warning):not(
+        .semi-input-textarea-wrapper-readonly
+      ):not(.semi-input-textarea-borderless),
+    .semi-select:not(.semi-select-disabled):not(.semi-select-borderless):not(
+        .semi-select-error
+      ):not(.semi-select-warning),
+    .semi-cascader:not(.semi-cascader-disabled):not(.semi-cascader-error):not(
+        .semi-cascader-warning
+      ):not(.semi-cascader-borderless),
+    .semi-tree-select:not(.semi-tree-select-disabled):not(
+        .semi-tree-select-borderless
+      ):not(.semi-tree-select-error):not(.semi-tree-select-warning),
+    .semi-datepicker-range-input:not(.semi-datepicker-range-input-disabled):not(
+        .semi-datepicker-range-input-error
+      ):not(.semi-datepicker-range-input-warning):not(
+        .semi-datepicker-borderless
+      )
+  ) {
+  border-color: #d4dbe3;
+}
+
+body:not([theme-mode='dark'])
+  :is(
+    .semi-input-wrapper:not(.semi-input-wrapper-disabled):not(
+        .semi-input-wrapper-error
+      ):not(.semi-input-wrapper-warning):not(.semi-input-wrapper-readonly):not(
+        .semi-input-borderless
+      ),
+    .semi-input-textarea-wrapper:not(.semi-input-textarea-wrapper-disabled):not(
+        .semi-input-textarea-wrapper-error
+      ):not(.semi-input-textarea-wrapper-warning):not(
+        .semi-input-textarea-wrapper-readonly
+      ):not(.semi-input-textarea-borderless),
+    .semi-select:not(.semi-select-disabled):not(.semi-select-borderless):not(
+        .semi-select-error
+      ):not(.semi-select-warning),
+    .semi-cascader:not(.semi-cascader-disabled):not(.semi-cascader-error):not(
+        .semi-cascader-warning
+      ):not(.semi-cascader-borderless),
+    .semi-tree-select:not(.semi-tree-select-disabled):not(
+        .semi-tree-select-borderless
+      ):not(.semi-tree-select-error):not(.semi-tree-select-warning),
+    .semi-datepicker-range-input:not(.semi-datepicker-range-input-disabled):not(
+        .semi-datepicker-range-input-error
+      ):not(.semi-datepicker-range-input-warning):not(
+        .semi-datepicker-borderless
+      )
+  ):focus-within {
+  border-color: var(--semi-color-primary);
+}
+
+body:not([theme-mode='dark'])
+  .semi-button-light:not(.semi-button-disabled):not(.semi-button-borderless),
+body:not([theme-mode='dark'])
+  .semi-button-outline:not(.semi-button-disabled):not(.semi-button-borderless) {
+  border: 1px solid #d4dbe3;
 }
 
 /* A light accent on a dark surface needs dark text on solid buttons. */

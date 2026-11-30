@@ -249,7 +249,7 @@ test('the hourly chart exposes missing recorded hours as zero while retaining se
 });
 
 test.each([
-  [18000, ['08:00', '11:00', '13:00']],
+  [18000, ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00']],
   [10800, ['08:00', '09:00', '10:00', '11:00']],
   [7200, ['08:00', '09:00', '10:00']],
   [3600, ['08:00', '09:00']],
@@ -283,6 +283,67 @@ test.each([
       new Date(start * 1000).toISOString(),
     );
     expect(Array.from(ticks, (tick) => tick.textContent)).toEqual(expected);
+  },
+);
+
+test.each([
+  [
+    300,
+    3600,
+    '08:05',
+    ['08:00', '08:10', '08:20', '08:30', '08:40', '08:50', '09:00'],
+  ],
+  [
+    900,
+    10800,
+    '08:15',
+    ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00'],
+  ],
+  [900, 18000, '08:15', ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00']],
+])(
+  'a %i-second source bucket retains actual minute values across a %i-second range',
+  (step, duration, nextTime, expectedTicks) => {
+    render(
+      <MemoryRouter>
+        <UsagePreview
+          state={{
+            data: {
+              ...usage,
+              end_timestamp: start + duration,
+              bucket_seconds: step,
+              hourly: [
+                usage.hourly[0],
+                {
+                  created_at: start + step,
+                  count: 5,
+                  quota: 100,
+                  token_used: 300,
+                },
+              ],
+            },
+          }}
+          to='/console/dashboard'
+        />
+      </MemoryRouter>,
+    );
+    const chart = screen.getByRole('slider', { name: 'Usage trend' });
+    expect(chart).toHaveAttribute('aria-valuemax', String(duration / step));
+    expect(
+      chart.querySelector('polyline').getAttribute('points').split(' '),
+    ).toHaveLength(duration / step + 1);
+    fireEvent.keyDown(chart, { key: 'Home' });
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      `11/20, ${nextTime}; 次数: 5; 消费: $1.0000; Token: 300`,
+    );
+    expect(
+      Array.from(
+        chart.querySelectorAll('.classic-trend-axis-label'),
+        (tick) => tick.textContent,
+      ),
+    ).toEqual(expectedTicks);
+    expect(screen.getByRole('button', { name: '次数' })).toHaveTextContent('8');
   },
 );
 

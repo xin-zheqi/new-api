@@ -144,3 +144,87 @@ test('malformed statistics do not replace valid logs or become a zero statistic'
   expect(result.current.usage.data).toBeNull();
   expect(result.current.logs.data).toEqual(logs);
 });
+
+test.each([
+  ['3600', 300],
+  ['10800', 900],
+  ['18000', 900],
+  ['3600', 3600],
+])(
+  'the %s-second preview accepts recorded %i-second buckets without reloading recent logs',
+  async (usageRange, bucketSeconds) => {
+    const data = {
+      ...usage,
+      end_timestamp: usage.start_timestamp + Number(usageRange),
+      bucket_seconds: bucketSeconds,
+    };
+    API.get
+      .mockResolvedValueOnce(response({ logs, usage }))
+      .mockResolvedValueOnce(response({ usage: data }));
+    const { result, rerender } = renderHook(
+      (input) => useWorkspaceActivity(input),
+      { initialProps: props },
+    );
+    await waitFor(() => expect(result.current.logs.data).toEqual(logs));
+    rerender({ ...props, usageRange });
+    await waitFor(() => expect(result.current.usage.data).toEqual(data));
+    expect(result.current.usage.error).toBeNull();
+    expect(result.current.logs.data).toEqual(logs);
+    expect(API.get.mock.calls[1][1].params).toEqual({
+      logs: false,
+      usage: true,
+      range_seconds: Number(usageRange),
+    });
+  },
+);
+
+test.each([
+  ['unsupported precision', '3600', { bucket_seconds: 60 }],
+  ['wrong short-range precision', '3600', { bucket_seconds: 900 }],
+  ['fine precision on a long range', '86400', { bucket_seconds: 300 }],
+  ['range wider than requested', '3600', { end_timestamp: 10800 }],
+  ['unaligned range', '3600', { start_timestamp: 3601 }],
+  ['missing bucket fields', '3600', { hourly: [null] }],
+  [
+    'unaligned bucket',
+    '3600',
+    { hourly: [{ ...usage.hourly[0], created_at: 7100 }] },
+  ],
+  [
+    'bucket outside the requested window',
+    '3600',
+    { hourly: [{ ...usage.hourly[0], created_at: 10800 }] },
+  ],
+  ['duplicate buckets', '3600', { hourly: [usage.hourly[0], usage.hourly[0]] }],
+  [
+    'out-of-order buckets',
+    '3600',
+    {
+      hourly: [
+        usage.hourly[0],
+        { ...usage.hourly[0], created_at: usage.start_timestamp },
+      ],
+    },
+  ],
+  [
+    'more buckets than the requested window',
+    '3600',
+    {
+      hourly: Array.from({ length: 14 }, () => usage.hourly[0]),
+      bucket_seconds: 300,
+    },
+  ],
+])(
+  'malformed usage with %s stays an error instead of plotting it',
+  async (_, usageRange, overrides) => {
+    API.get.mockResolvedValue(
+      response({ logs, usage: { ...usage, ...overrides } }),
+    );
+    const { result } = renderHook(() =>
+      useWorkspaceActivity({ ...props, usageRange }),
+    );
+    await waitFor(() => expect(result.current.usage.error).toBeTruthy());
+    expect(result.current.usage.data).toBeNull();
+    expect(result.current.logs.data).toEqual(logs);
+  },
+);

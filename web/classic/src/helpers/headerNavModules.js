@@ -17,6 +17,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+export function parseHeaderNavModules(raw) {
+  try {
+    const modules = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return modules && typeof modules === 'object' && !Array.isArray(modules)
+      ? modules
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 export function isImmersiveHome(status, pathname) {
   if (pathname !== '/') return false;
 

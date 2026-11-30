@@ -1,0 +1,421 @@
+/* Content audit keeps its existing account-scoped policy and record APIs.
+   This presentation layer is isolated from the shared audit implementation. */
+.classic-audit-page {
+  max-width: 1480px;
+  margin: 60px auto 0;
+  padding: 12px 8px 32px;
+  color: var(--semi-color-text-0);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-audit-page-header {
+  margin-bottom: 20px;
+}
+
+.classic-audit-page-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-audit-status,
+.classic-audit-panel {
+  min-width: 0;
+  background: var(--semi-color-bg-1);
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--classic-panel-radius);
+}
+
+.classic-audit-status {
+  padding: 24px;
+}
+
+.classic-audit-guide {
+  margin-bottom: 20px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--classic-panel-radius);
+  background: var(--semi-color-bg-1);
+}
+
+.classic-audit-guide > summary,
+.classic-audit-rule-guide > summary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 12px 20px;
+  cursor: pointer;
+  color: var(--semi-color-text-1);
+  font-weight: 500;
+}
+
+.classic-audit-guide > summary:focus-visible,
+.classic-audit-rule-guide > summary:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: 2px;
+}
+
+.classic-audit-guide-content {
+  display: grid;
+  gap: 12px;
+  padding: 0 20px 20px;
+  color: var(--semi-color-text-1);
+  overflow-wrap: anywhere;
+}
+
+.classic-audit-guide-content p {
+  margin: 0;
+}
+
+.classic-audit-tabs > .semi-tabs-bar {
+  padding-inline: 24px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-audit-tabs > .semi-tabs-content {
+  /* The classic global tab rules assume a fixed-height dashboard. Audit
+     editors and records grow with their content and need their own insets. */
+  height: auto !important;
+  padding: 24px !important;
+}
+
+.classic-audit-tabs > .semi-tabs-content > .semi-tabs-pane,
+.classic-audit-tabs > .semi-tabs-content > .semi-tabs-pane > div {
+  height: auto !important;
+}
+
+.classic-audit-tabs .semi-tabs-tab {
+  padding-block: 16px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.classic-audit-rules,
+.classic-audit-rule-editor {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.classic-audit-rule-toolbar,
+.classic-audit-rule-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.classic-audit-policy-switch {
+  color: var(--semi-color-text-0);
+  font-weight: 500;
+}
+
+.classic-audit-rule-guide {
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-audit-rule-guide > summary {
+  padding: 0 0 14px;
+}
+
+.classic-audit-rule-guide .classic-audit-guide-content {
+  padding-inline: 0;
+}
+
+.classic-audit-rules-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.classic-audit-presets h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.classic-audit-presets p,
+.classic-audit-test-content > p {
+  margin: 0 0 16px;
+  color: var(--semi-color-text-1);
+}
+
+.classic-audit-preset-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-audit-rule-card.semi-card,
+.classic-audit-test-panel.semi-card {
+  min-width: 0;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--classic-panel-radius);
+  background: var(--semi-color-bg-1);
+  box-shadow: none;
+}
+
+.classic-audit-rule-card > .semi-card-header,
+.classic-audit-test-panel > .semi-card-header {
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--semi-color-border);
+  background: var(--semi-color-fill-0);
+}
+
+.classic-audit-rule-card .semi-card-header-title,
+.classic-audit-test-panel .semi-card-header-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.classic-audit-rule-card > .semi-card-body,
+.classic-audit-test-panel > .semi-card-body {
+  padding: 20px !important;
+}
+
+.classic-audit-rule-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.classic-audit-rule-fields > label,
+.classic-audit-test-content > label,
+.classic-audit-filters > label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--semi-color-text-1);
+}
+
+.classic-audit-rule-fields .semi-select,
+.classic-audit-filters .semi-select,
+.classic-audit-filters .semi-datepicker {
+  width: 100%;
+  min-width: 0;
+}
+
+.classic-audit-pattern-field input,
+.classic-audit-test-content textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.classic-audit-rule-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--semi-color-border);
+}
+
+.classic-audit-add-rule.semi-button {
+  min-height: 40px;
+  border-style: dashed;
+}
+
+.classic-audit-test-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.classic-audit-test-content > p {
+  margin-bottom: 0;
+}
+
+.classic-audit-test-content textarea {
+  min-height: 180px;
+  line-height: 1.7;
+}
+
+.classic-audit-test-content > .semi-button {
+  align-self: flex-start;
+}
+
+.classic-audit-test-output,
+.classic-audit-match pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  background: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--classic-control-radius);
+  color: var(--semi-color-text-0);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.classic-audit-records {
+  min-width: 0;
+}
+
+.classic-audit-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.classic-audit-keyword-filter {
+  flex: 0 1 240px;
+}
+
+.classic-audit-action-filter {
+  flex: 0 0 140px;
+}
+
+.classic-audit-time-filter {
+  flex: 0 1 400px;
+}
+
+.classic-audit-filters .semi-datepicker-range-input {
+  width: 100%;
+}
+
+.classic-audit-record-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-block: 16px;
+}
+
+.classic-audit-record-table .semi-table-thead > tr > .semi-table-row-head {
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+  font-weight: 500;
+}
+
+.classic-audit-record-table .semi-table-row-cell {
+  border-bottom-color: var(--semi-color-border);
+  font-size: 14px;
+}
+
+.classic-audit-record-table .semi-table-pagination-outer {
+  margin-top: 20px;
+}
+
+.classic-audit-details .semi-sidesheet-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.classic-audit-details .semi-sidesheet-body {
+  padding: 24px;
+}
+
+.classic-audit-matches {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--semi-color-text-0);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-audit-match-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--semi-color-text-1);
+}
+
+.classic-audit-match-count strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-0);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.classic-audit-match {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--semi-color-border);
+  border-radius: var(--classic-panel-radius);
+}
+
+.classic-audit-match-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.classic-audit-match-heading strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.classic-audit-match-path {
+  color: var(--semi-color-text-2);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.classic-audit-match-label {
+  color: var(--semi-color-text-1);
+  font-weight: 500;
+}
+
+.classic-audit-match p {
+  margin: 0;
+  color: var(--semi-color-text-1);
+}
+
+@media (min-width: 1280px) {
+  .classic-audit-rules-layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+@media (max-width: 767px) {
+  .classic-audit-page-header h1 {
+    font-size: 22px;
+  }
+
+  .classic-audit-tabs > .semi-tabs-bar {
+    padding-inline: 16px;
+  }
+
+  .classic-audit-tabs > .semi-tabs-content {
+    padding: 16px !important;
+  }
+
+  .classic-audit-rule-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .classic-audit-rule-card > .semi-card-header,
+  .classic-audit-test-panel > .semi-card-header,
+  .classic-audit-rule-card > .semi-card-body,
+  .classic-audit-test-panel > .semi-card-body {
+    padding: 16px !important;
+  }
+
+  .classic-audit-filters > label {
+    flex: 1 1 100%;
+  }
+
+  .classic-audit-details .semi-sidesheet-header,
+  .classic-audit-details .semi-sidesheet-body,
+  .classic-audit-match {
+    padding: 16px;
+  }
+}

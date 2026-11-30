@@ -382,7 +382,7 @@ const UserSubscriptionsPage = () => {
         render: (_, record) => (
           <div className='min-w-0'>
             <div className='font-medium truncate'>{getUserLabel(record)}</div>
-            <div className='text-xs text-gray-500 truncate'>
+            <div className='text-xs text-semi-color-text-2 truncate'>
               {record?.email || record?.username || '-'}
             </div>
           </div>
@@ -397,7 +397,7 @@ const UserSubscriptionsPage = () => {
             <div className='font-medium truncate'>
               {record?.plan_title || '-'}
             </div>
-            <div className='text-xs text-gray-500'>
+            <div className='text-xs text-semi-color-text-2'>
               {t('套餐 ID')}: {record?.plan_id || '-'}
             </div>
           </div>
@@ -427,7 +427,7 @@ const UserSubscriptionsPage = () => {
         key: 'validity',
         width: 220,
         render: (_, record) => (
-          <div className='text-xs text-gray-600'>
+          <div className='text-xs text-semi-color-text-2'>
             <div>
               {t('开始')}: {formatTs(record?.start_time)}
             </div>
@@ -442,7 +442,7 @@ const UserSubscriptionsPage = () => {
         key: 'reset',
         width: 180,
         render: (_, record) => (
-          <div className='text-xs text-gray-600'>
+          <div className='text-xs text-semi-color-text-2'>
             <div>
               {t('上次')}: {formatTs(record?.last_reset_time)}
             </div>

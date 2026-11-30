@@ -883,7 +883,7 @@ export default function UpstreamRatioSync(props) {
         return (
           <div className='flex min-h-[260px] flex-col items-center justify-center gap-3'>
             <Spin size='large' />
-            <div className='text-sm text-gray-500'>
+            <div className='text-sm text-semi-color-text-2'>
               {t('正在同步上游价格，请稍候')}
             </div>
           </div>

@@ -48,6 +48,14 @@ func GetUserWorkspaceActivity(c *gin.Context) {
 				// Use a single server clock for rolling ranges, so clock skew and
 				// network latency cannot extend the 30-day limit.
 				options.StartTimestamp = now - duration
+				// Only the short rolling presets read raw numeric log fields.
+				// Today, explicit timestamps and longer periods retain the
+				// inexpensive persisted hourly aggregates.
+				if duration == 3600 {
+					options.UsageBucketSeconds = 300
+				} else if duration == 10800 || duration == 18000 {
+					options.UsageBucketSeconds = 900
+				}
 			default:
 				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid workspace usage period"})
 				return
@@ -69,18 +77,18 @@ func GetUserWorkspaceActivity(c *gin.Context) {
 			}
 			*destination = timestamp
 		}
-		// Every preset, including 30 days, reads the same bounded hourly
-		// aggregates. Reject a wider range before touching the database.
+		// Reject a wider range before touching either database.
 		if options.EndTimestamp < options.StartTimestamp || options.EndTimestamp > now || options.EndTimestamp-options.StartTimestamp > model.WorkspaceUsageMaxRangeSeconds {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "workspace usage range must be at most 30 days and cannot be in the future"})
 			return
 		}
-		// Stored statistics use UTC hour starts. Return the inclusive first
-		// and last bucket starts; these are not exact observation times. An
-		// unaligned start includes its entire stored bucket, and the current
-		// hour may be incomplete because collection is flushed periodically.
-		options.StartTimestamp -= options.StartTimestamp % 3600
-		options.EndTimestamp -= options.EndTimestamp % 3600
+		if options.UsageBucketSeconds == 0 {
+			// Stored statistics use UTC hour starts. An unaligned start
+			// includes its entire stored bucket; the current hour may be
+			// incomplete because collection is flushed periodically.
+			options.StartTimestamp -= options.StartTimestamp % 3600
+			options.EndTimestamp -= options.EndTimestamp % 3600
+		}
 	}
 	activity, err := model.GetUserWorkspaceActivity(c.Request.Context(), c.GetInt("id"), options)
 	if err != nil {

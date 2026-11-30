@@ -115,7 +115,9 @@ const EditRedemptionModal = (props) => {
       data.redeem_type = data.redeem_type || 'quota';
       data.amount = Number(quotaToDisplayAmount(data.quota || 0).toFixed(6));
       data.invoice_amount = Number((data.invoice_amount_micros || 0) / 1000000);
-      data.invoice_currency = data.invoice_currency || (getCurrencyConfig().type === 'CNY' ? 'CNY' : 'USD');
+      data.invoice_currency =
+        data.invoice_currency ||
+        (getCurrencyConfig().type === 'CNY' ? 'CNY' : 'USD');
       formApiRef.current?.setValues({ ...getInitValues(), ...data });
     } else {
       showError(message);
@@ -197,10 +199,15 @@ const EditRedemptionModal = (props) => {
     }
     localInputs.name = name;
     const invoiceAmount = Number(localInputs.invoice_amount || 0);
-    localInputs.invoice_amount_micros = Math.round(Math.max(0, invoiceAmount) * 1000000);
-    localInputs.invoice_currency = invoiceAmount > 0
-      ? String(localInputs.invoice_currency || 'USD').trim().toUpperCase()
-      : '';
+    localInputs.invoice_amount_micros = Math.round(
+      Math.max(0, invoiceAmount) * 1000000,
+    );
+    localInputs.invoice_currency =
+      invoiceAmount > 0
+        ? String(localInputs.invoice_currency || 'USD')
+            .trim()
+            .toUpperCase()
+        : '';
     delete localInputs.invoice_amount;
     if (!localInputs.expired_time) {
       localInputs.expired_time = 0;
@@ -280,7 +287,7 @@ const EditRedemptionModal = (props) => {
         visible={props.visiable}
         width={isMobile ? '100%' : 600}
         footer={
-          <div className='flex justify-end bg-white'>
+          <div className='flex justify-end bg-semi-color-bg-1'>
             <Space>
               <Button
                 theme='solid'
@@ -326,7 +333,7 @@ const EditRedemptionModal = (props) => {
                       <Text className='text-lg font-medium'>
                         {t('基本信息')}
                       </Text>
-                      <div className='text-xs text-gray-600'>
+                      <div className='text-xs text-semi-color-text-2'>
                         {t('设置兑换码的基本信息')}
                       </div>
                     </div>
@@ -391,7 +398,7 @@ const EditRedemptionModal = (props) => {
                           ? t('订阅套餐')
                           : t('额度设置')}
                       </Text>
-                      <div className='text-xs text-gray-600'>
+                      <div className='text-xs text-semi-color-text-2'>
                         {values.redeem_type === 'subscription'
                           ? t('用户兑换后将开通所选订阅套餐')
                           : t('设置兑换码的额度和数量')}
@@ -417,7 +424,7 @@ const EditRedemptionModal = (props) => {
                           filter
                           style={{ width: '100%' }}
                         />
-                        <div className='text-xs text-gray-500 mt-1'>
+                        <div className='text-xs text-semi-color-text-2 mt-1'>
                           {plansLoading
                             ? t('加载中...')
                             : plans.length === 0
@@ -506,8 +513,10 @@ const EditRedemptionModal = (props) => {
                         placeholder='USD'
                         style={{ width: '100%' }}
                       />
-                      <div className='text-xs text-gray-500 mt-1'>
-                        {t('Actual amount to be invoiced; 0 disables invoicing.')}
+                      <div className='text-xs text-semi-color-text-2 mt-1'>
+                        {t(
+                          'Actual amount to be invoiced; 0 disables invoicing.',
+                        )}
                       </div>
                     </Col>
                     {!isEdit && (

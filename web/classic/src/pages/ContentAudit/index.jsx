@@ -18,10 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Banner, Card, Tabs, TabPane, Typography } from '@douyinfe/semi-ui';
+import { Tabs, TabPane } from '@douyinfe/semi-ui';
 import { auditRequest } from './api';
 import Rules from './Rules';
 import Records from './Records';
+import '../../styles/enterprise-content-audit.css';
 export default function ContentAudit() {
   const { t } = useTranslation();
   const [data, setData] = useState(null);
@@ -41,47 +42,65 @@ export default function ContentAudit() {
   }, []);
   if (!data)
     return (
-      <p role='status' className='p-6'>
-        {failed
-          ? t('Content audit is unavailable or disabled by the administrator.')
-          : t('Loading...')}
-      </p>
+      <div className='classic-audit-page'>
+        <header className='classic-audit-page-header'>
+          <h1>{t('Content audit')}</h1>
+        </header>
+        <p role='status' className='classic-audit-status'>
+          {failed
+            ? t(
+                'Content audit is unavailable or disabled by the administrator.',
+              )
+            : t('Loading...')}
+        </p>
+      </div>
     );
   return (
-    <div className='mt-[60px] p-2 md:p-4'>
-      <Card className='!rounded-2xl'>
-        <div className='flex flex-col gap-4'>
-          <Typography.Title heading={4}>{t('Content audit')}</Typography.Title>
-          <Banner
-            type='warning'
-            description={t(
+    <div className='classic-audit-page'>
+      <header className='classic-audit-page-header'>
+        <h1>{t('Content audit')}</h1>
+      </header>
+      {/* Keep policy guidance available without letting repeated notices crowd
+          the actual rule editor. No audit or enforcement behavior changes. */}
+      <details className='classic-audit-guide'>
+        <summary>{t('使用说明')}</summary>
+        <div className='classic-audit-guide-content'>
+          <p>
+            {t(
               'Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.',
             )}
-          />
-          <Typography.Text type='secondary'>
+          </p>
+          <p>
             {t(
               'Records expire after {{days}} days; cleanup runs every 10 minutes.',
               { days: data.retention_days },
             )}
-          </Typography.Text>
-          <Typography.Text type='secondary'>
+          </p>
+          <p>
             {t(
               'Audits text in Chat, Responses (HTTP/WebSocket), Messages, Gemini and supported text fields. Images, audio and file contents are not scanned. Realtime audio is unavailable while your audit policy is active.',
             )}
-          </Typography.Text>
-          <Tabs type='line' defaultActiveKey='rules' keepDOM={false}>
-            <TabPane itemKey='rules' tab={t('My rules')}>
-              <Rules
-                data={data}
-                onSaved={(policy) => setData({ ...data, policy })}
-              />
-            </TabPane>
-            <TabPane itemKey='records' tab={t('Hit records')}>
-              <Records />
-            </TabPane>
-          </Tabs>
+          </p>
         </div>
-      </Card>
+      </details>
+      <section className='classic-audit-panel'>
+        <Tabs
+          className='classic-audit-tabs'
+          type='line'
+          defaultActiveKey='rules'
+          keepDOM={false}
+        >
+          <TabPane itemKey='rules' tab={t('My rules')}>
+            <Rules
+              data={data}
+              onSaved={(policy) => setData({ ...data, policy })}
+            />
+          </TabPane>
+          <TabPane itemKey='records' tab={t('Hit records')}>
+            <Records />
+          </TabPane>
+        </Tabs>
+      </section>
     </div>
   );
 }

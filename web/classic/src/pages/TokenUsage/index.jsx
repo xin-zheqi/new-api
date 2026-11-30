@@ -126,6 +126,7 @@ function UsagePie({ models }) {
     <div style={{ height: 240 }}>
       <VChart
         spec={{
+          background: 'transparent',
           type: 'pie',
           data: [{ id: 'usage', values }],
           outerRadius: 0.78,

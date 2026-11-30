@@ -519,7 +519,7 @@ const RechargeCard = ({
                     </div>
                   }
                 >
-                  <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2'>
+                  <div className='classic-wallet-preset-grid'>
                     {presetAmounts.map((preset, index) => {
                       const discount =
                         preset.discount ||
@@ -593,6 +593,7 @@ const RechargeCard = ({
                         >
                           <div style={{ textAlign: 'center' }}>
                             <Typography.Title
+                              className='classic-wallet-preset-value'
                               heading={6}
                               style={{ margin: '0 0 8px 0' }}
                             >
@@ -641,7 +642,7 @@ const RechargeCard = ({
                     t,
                   )}
                 >
-                  <div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3'>
+                  <div className='classic-wallet-creem-grid'>
                     {creemProducts.map((product, index) => (
                       <Card
                         key={index}
@@ -654,16 +655,16 @@ const RechargeCard = ({
                           }
                         }}
                         onClick={() => creemPreTopUp(product)}
-                        className='classic-wallet-preset cursor-pointer !rounded-2xl transition-all hover:shadow-md border-gray-200 hover:border-gray-300'
+                        className='classic-wallet-preset cursor-pointer !rounded-2xl transition-all hover:shadow-md border-semi-color-border hover:border-semi-color-primary'
                         bodyStyle={{ textAlign: 'center', padding: '16px' }}
                       >
                         <div className='font-medium text-lg mb-2'>
                           {product.name}
                         </div>
-                        <div className='text-sm text-gray-600 mb-2'>
+                        <div className='text-sm text-semi-color-text-1 mb-2'>
                           {t('充值额度')}: {product.quota}
                         </div>
-                        <div className='text-lg font-semibold text-blue-600'>
+                        <div className='text-lg font-semibold text-semi-color-primary'>
                           {product.currency === 'EUR' ? '€' : '$'}
                           {product.price}
                         </div>
@@ -778,6 +779,7 @@ const RechargeCard = ({
 
       {walletOnly ? (
         <div className='classic-wallet-services'>
+          <div className='classic-wallet-funding-column'>{topupContent}</div>
           <div className='classic-wallet-subscription-column'>
             <SubscriptionPlansCard
               t={t}
@@ -820,7 +822,6 @@ const RechargeCard = ({
               </Card>
             ) : null}
           </div>
-          <div className='classic-wallet-funding-column'>{topupContent}</div>
         </div>
       ) : shouldShowSubscription ? (
         <Tabs type='card' activeKey={activeTab} onChange={setActiveTab}>

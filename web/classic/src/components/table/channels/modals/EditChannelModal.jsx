@@ -2298,7 +2298,7 @@ const EditChannelModal = (props) => {
       selected &&
         'bg-blue-100 text-blue-700 shadow-lg ring-2 ring-blue-200 ring-opacity-50',
       disabled && 'opacity-50 cursor-not-allowed',
-      !disabled && 'hover:bg-gray-50 hover:shadow-md cursor-pointer',
+      !disabled && 'hover:bg-semi-color-fill-0 hover:shadow-md cursor-pointer',
       className,
     ]
       .filter(Boolean)
@@ -2405,8 +2405,8 @@ const EditChannelModal = (props) => {
               <div className='space-y-4'>
                 {/* Upstream Model Management Section */}
                 {MODEL_FETCHABLE_CHANNEL_TYPES.has(inputs.type) && (
-                  <div className='pb-3 border-b border-gray-100'>
-                    <Text className='text-sm font-medium text-gray-500 mb-3 block'>
+                  <div className='pb-3 border-b border-semi-color-border'>
+                    <Text className='text-sm font-medium text-semi-color-text-2 mb-3 block'>
                       {t('上游模型管理')}
                     </Text>
 
@@ -2458,13 +2458,13 @@ const EditChannelModal = (props) => {
                       }
                       showClear
                     />
-                    <div className='text-xs text-gray-500 mb-2'>
+                    <div className='text-xs text-semi-color-text-2 mb-2'>
                       {t('上次检测时间')}:&nbsp;
                       {formatUnixTime(
                         inputs.upstream_model_update_last_check_time,
                       )}
                     </div>
-                    <div className='text-xs text-gray-500 mb-3'>
+                    <div className='text-xs text-semi-color-text-2 mb-3'>
                       {t('上次检测到可加入模型')}:&nbsp;
                       {upstreamDetectedModels.length === 0 ? (
                         t('暂无')
@@ -2482,7 +2482,7 @@ const EditChannelModal = (props) => {
                               {upstreamDetectedModelsPreview.join(', ')}
                             </span>
                           </Tooltip>
-                          <span className='ml-1 text-gray-400'>
+                          <span className='ml-1 text-semi-color-text-3'>
                             {upstreamDetectedModelsOmittedCount > 0
                               ? t('（共 {{total}} 个，省略 {{omit}} 个）', {
                                   total: upstreamDetectedModels.length,
@@ -2499,8 +2499,8 @@ const EditChannelModal = (props) => {
                 )}
 
                 {/* Request Config Section */}
-                <div className='py-3 border-b border-gray-100'>
-                  <Text className='text-sm font-medium text-gray-500 mb-3 block'>
+                <div className='py-3 border-b border-semi-color-border'>
+                  <Text className='text-sm font-medium text-semi-color-text-2 mb-3 block'>
                     {t('请求配置')}
                   </Text>
 
@@ -2696,8 +2696,8 @@ const EditChannelModal = (props) => {
                 </div>
 
                 {/* Channel Behavior Section */}
-                <div className='py-3 border-b border-gray-100'>
-                  <Text className='text-sm font-medium text-gray-500 mb-3 block'>
+                <div className='py-3 border-b border-semi-color-border'>
+                  <Text className='text-sm font-medium text-semi-color-text-2 mb-3 block'>
                     {t('渠道行为')}
                   </Text>
 
@@ -2755,7 +2755,7 @@ const EditChannelModal = (props) => {
                     }
                   />
 
-                  <div className='mt-4 mb-2 text-sm font-medium text-gray-700'>
+                  <div className='mt-4 mb-2 text-sm font-medium text-semi-color-text-1'>
                     {t('生图工具控制')}
                   </div>
                   <Form.Switch
@@ -2791,7 +2791,7 @@ const EditChannelModal = (props) => {
 
                   {inputs.type === 1 && (
                     <>
-                      <div className='mt-4 mb-2 text-sm font-medium text-gray-700'>
+                      <div className='mt-4 mb-2 text-sm font-medium text-semi-color-text-1'>
                         {t('字段透传控制')}
                       </div>
                       <Form.Switch
@@ -2872,7 +2872,7 @@ const EditChannelModal = (props) => {
 
                   {inputs.type === 14 && (
                     <>
-                      <div className='mt-4 mb-2 text-sm font-medium text-gray-700'>
+                      <div className='mt-4 mb-2 text-sm font-medium text-semi-color-text-1'>
                         {t('字段透传控制')}
                       </div>
                       <Form.Switch
@@ -2938,7 +2938,7 @@ const EditChannelModal = (props) => {
 
                 {/* Extra Settings Section */}
                 <div className='pt-3'>
-                  <Text className='text-sm font-medium text-gray-500 mb-3 block'>
+                  <Text className='text-sm font-medium text-semi-color-text-2 mb-3 block'>
                     {t('额外设置')}
                   </Text>
 
@@ -3175,7 +3175,7 @@ const EditChannelModal = (props) => {
                           <Text className='text-lg font-medium'>
                             {t('核心配置')}
                           </Text>
-                          <div className='text-xs text-gray-600'>
+                          <div className='text-xs text-semi-color-text-2'>
                             {t('创建渠道所需的基本信息')}
                           </div>
                         </div>
@@ -4382,7 +4382,7 @@ const EditChannelModal = (props) => {
                     ) : (
                       /* Desktop: toggle button to open side panel */
                       <div
-                        className='flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors hover:bg-gray-50'
+                        className='flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors hover:bg-semi-color-fill-0'
                         style={{
                           backgroundColor: advancedSettingsOpen
                             ? 'var(--semi-color-primary-light-default)'
@@ -4480,7 +4480,7 @@ const EditChannelModal = (props) => {
                               <Text className='text-lg font-medium'>
                                 {t('高级设置')}
                               </Text>
-                              <div className='text-xs text-gray-600'>
+                              <div className='text-xs text-semi-color-text-2'>
                                 {t('渠道的高级配置选项')}
                               </div>
                             </div>

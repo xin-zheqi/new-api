@@ -58,15 +58,15 @@
 }
 
 .classic-wallet-services {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
   gap: 24px;
 }
 
 .classic-wallet-subscription-column,
 .classic-wallet-funding-column {
   min-width: 0;
+  width: 100%;
 }
 
 .classic-wallet-subscription-column,
@@ -226,6 +226,44 @@
   outline-offset: 3px;
 }
 
+/* Size payment choices from their actual container, not the viewport. */
+.classic-wallet-preset-grid,
+.classic-wallet-creem-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.classic-wallet-creem-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.classic-wallet-preset {
+  min-width: 0;
+}
+
+.classic-wallet-preset .semi-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 104px;
+}
+
+.classic-wallet-preset-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.classic-wallet-preset .semi-typography {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .classic-wallet .classic-subscription-heading,
 .classic-wallet .classic-subscription-heading > div,
 .classic-wallet .classic-subscription-overview,
@@ -326,12 +364,6 @@
   color: var(--semi-color-warning);
   font-size: 14px;
   line-height: 1.6;
-}
-
-@media (max-width: 1100px) {
-  .classic-wallet-services {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 640px) {

@@ -1,0 +1,181 @@
+/*
+Copyright (C) 2025 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+
+/* Wynn's console uses one reading scale: page, section, resource, then detail.
+   Keep this presentation layer separate from the shared resource/query logic. */
+.classic-workspace {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-workspace-header h1 {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.classic-workspace .classic-resource-heading h2,
+.classic-workspace .classic-workspace-shortcuts h2,
+.classic-workspace .classic-ticket-content h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.classic-workspace-tokens .classic-resource-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  padding: 0;
+  border: 1px solid var(--semi-color-border);
+  border-radius: 50%;
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-1);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+}
+
+.classic-workspace-tokens .classic-resource-count-wide {
+  width: auto;
+  min-width: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  flex-basis: auto;
+}
+
+.classic-workspace .classic-workspace-account-heading h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.classic-workspace .classic-workspace-balance > span,
+.classic-workspace .classic-account-resource > span,
+.classic-workspace .classic-usage-series > span {
+  color: var(--semi-color-text-1);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-workspace .classic-workspace-balance > strong,
+.classic-workspace .classic-account-resource > strong,
+.classic-workspace .classic-usage-series strong {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.classic-workspace .classic-usage-series,
+.classic-workspace .classic-usage-controls select,
+.classic-workspace .classic-resource-heading > button {
+  font-family: inherit;
+}
+
+.classic-workspace .classic-activity-table,
+.classic-workspace .classic-token-summary table {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-workspace .classic-activity-table th,
+.classic-workspace .classic-token-summary th {
+  color: var(--semi-color-text-1);
+  font-weight: 500;
+}
+
+.classic-workspace .classic-token-name strong,
+.classic-workspace .classic-activity-table td:nth-child(2) > strong,
+.classic-workspace .classic-subscription-title h3,
+.classic-workspace .classic-ticket-content .classic-ticket-title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.classic-workspace .classic-activity-table td:nth-child(2) > span,
+.classic-workspace .classic-workspace-notices time,
+.classic-workspace .classic-usage-active-time {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.classic-workspace .classic-subscription-title > span {
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: lining-nums tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.classic-workspace
+  .classic-subscription-title
+  > .classic-subscription-reset-status {
+  color: var(--semi-color-text-1);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.classic-workspace .classic-trend-value {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.classic-workspace .classic-resource-heading > a,
+.classic-workspace .classic-resource-heading > button,
+.classic-workspace .classic-ticket-action,
+.classic-workspace .classic-account-actions a {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+@media (max-width: 767px) {
+  .classic-workspace-header h1 {
+    font-size: 24px;
+  }
+
+  .classic-workspace .classic-resource-heading h2,
+  .classic-workspace .classic-workspace-shortcuts h2,
+  .classic-workspace .classic-ticket-content h2 {
+    font-size: 17px;
+  }
+
+  .classic-workspace .classic-workspace-account-heading h2 {
+    font-size: 18px;
+  }
+
+  .classic-workspace .classic-workspace-balance > strong,
+  .classic-workspace .classic-account-resource > strong {
+    font-size: 26px;
+  }
+
+  .classic-workspace .classic-usage-series strong {
+    font-size: 22px;
+  }
+
+  .classic-workspace .classic-subscription-title > span {
+    font-size: 18px;
+  }
+}

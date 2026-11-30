@@ -138,7 +138,7 @@ test('loads bounded endpoints concurrently and renders each settled module indep
     '/api/user/self/workspace',
   ]);
   expect(API.get.mock.calls[0][1]).toMatchObject({
-    params: { p: 1, size: 3 },
+    params: { p: 1, size: 5 },
     timeout: 15000,
     skipErrorHandler: true,
     disableDuplicate: true,

@@ -73,7 +73,10 @@ export function useWorkspaceSummary({
     };
 
     if (modules.tokens) {
-      API.get('/api/token/', { ...config, params: { p: 1, size: 3 } })
+      // Keep the console summary bounded while using the available panel
+      // height to show a little more of the user's tokens. The full
+      // list remains available from the management link.
+      API.get('/api/token/', { ...config, params: { p: 1, size: 5 } })
         .then((response) => {
           const data = response.data?.data;
           if (
@@ -88,7 +91,7 @@ export function useWorkspaceSummary({
           setState((previous) => ({
             ...previous,
             tokens: {
-              data: { total: data.total, items: data.items.slice(0, 3) },
+              data: { total: data.total, items: data.items.slice(0, 5) },
               loading: false,
               error: null,
             },

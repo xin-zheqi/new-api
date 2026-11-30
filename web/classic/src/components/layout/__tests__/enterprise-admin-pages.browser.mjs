@@ -377,7 +377,7 @@ for (const pageConfig of pages) {
             );
             await saveScreenshot(page, `${pageConfig.name}-filtered-${width}`);
           }
-          if (theme === 'light') {
+          {
             await page
               .getByRole('button', { name: pageConfig.addAction, exact: true })
               .click();
@@ -393,11 +393,28 @@ for (const pageConfig of pages) {
               );
             });
             await assertResponsive(page, '.semi-sidesheet');
-            await saveScreenshot(page, `${pageConfig.name}-create-${width}`);
+            const drawerColors = await drawer.evaluate((element) => {
+              const style = getComputedStyle(element);
+              const content = element.querySelector('.semi-sidesheet-body');
+              return {
+                surface: style.getPropertyValue('--semi-color-bg-1').trim(),
+                text: style.getPropertyValue('--semi-color-text-0').trim(),
+                background: getComputedStyle(content).backgroundColor,
+              };
+            });
+            assert.notEqual(drawerColors.surface, drawerColors.text);
+            await saveScreenshot(
+              page,
+              `${pageConfig.name}-create-${theme}-${width}`,
+            );
             // Semi's SideSheet renders the footer in a sibling portal, so it
             // is outside the `.semi-sidesheet` body locator. Pick the visible
             // footer action after the drawer animation has settled.
-            await page.keyboard.press('Escape');
+            await page
+              .locator('.semi-sidesheet-footer button')
+              .filter({ hasText: '取消' })
+              .last()
+              .click();
             await drawer.waitFor({ state: 'hidden' });
           }
           if (
@@ -419,9 +436,7 @@ for (const pageConfig of pages) {
               (await dialog.getByRole('checkbox').count()) > 3,
               'Column settings retain the existing configurable fields',
             );
-            await dialog
-              .getByRole('button', { name: /取消/ })
-              .click();
+            await dialog.getByRole('button', { name: /取消/ }).click();
             await dialog.waitFor({ state: 'hidden' });
           }
           assert(

@@ -59,14 +59,14 @@ const ModelsList = ({ t, models, modelsLoading, copyText }) => {
           <Typography.Text className='text-lg font-medium'>
             {t('可用模型')}
           </Typography.Text>
-          <div className='text-xs text-gray-600'>
+          <div className='text-xs text-semi-color-text-2'>
             {t('查看当前可用的所有模型')}
           </div>
         </div>
       </div>
 
       {/* 可用模型部分 */}
-      <div className='bg-gray-50 dark:bg-gray-800 rounded-xl'>
+      <div className='bg-semi-color-fill-0 rounded-xl'>
         {modelsLoading ? (
           // 骨架屏加载状态 - 模拟实际加载后的布局
           <div className='space-y-4'>
@@ -164,7 +164,7 @@ const ModelsList = ({ t, models, modelsLoading, copyText }) => {
               </Tabs>
             </div>
 
-            <div className='bg-white dark:bg-gray-700 rounded-lg p-3'>
+            <div className='bg-semi-color-bg-1 rounded-lg p-3'>
               {(() => {
                 // 根据当前选中的分类过滤模型
                 const categories = getModelCategories(t);

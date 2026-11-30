@@ -88,7 +88,7 @@ const TwoFAVerification = ({
   if (isModal) {
     return (
       <div className='space-y-4'>
-        <Paragraph className='text-gray-600 dark:text-gray-300'>
+        <Paragraph className='text-semi-color-text-2'>
           请输入认证器应用显示的验证码完成登录
         </Paragraph>
 
@@ -127,7 +127,11 @@ const TwoFAVerification = ({
               setUseBackupCode(!useBackupCode);
               setVerificationCode('');
             }}
-            style={{ marginRight: 16, color: '#1890ff', padding: 0 }}
+            style={{
+              marginRight: 16,
+              color: 'var(--semi-color-primary)',
+              padding: 0,
+            }}
           >
             {useBackupCode ? '使用认证器验证码' : '使用备用码'}
           </Button>
@@ -137,14 +141,14 @@ const TwoFAVerification = ({
               theme='borderless'
               type='tertiary'
               onClick={onBack}
-              style={{ color: '#1890ff', padding: 0 }}
+              style={{ color: 'var(--semi-color-primary)', padding: 0 }}
             >
               返回登录
             </Button>
           )}
         </div>
 
-        <div className='bg-gray-50 dark:bg-gray-800 rounded-lg p-3'>
+        <div className='bg-semi-color-fill-0 rounded-lg p-3'>
           <Text size='small' type='secondary'>
             <strong>提示：</strong>
             <br />
@@ -210,7 +214,11 @@ const TwoFAVerification = ({
               setUseBackupCode(!useBackupCode);
               setVerificationCode('');
             }}
-            style={{ marginRight: 16, color: '#1890ff', padding: 0 }}
+            style={{
+              marginRight: 16,
+              color: 'var(--semi-color-primary)',
+              padding: 0,
+            }}
           >
             {useBackupCode ? '使用认证器验证码' : '使用备用码'}
           </Button>
@@ -220,7 +228,7 @@ const TwoFAVerification = ({
               theme='borderless'
               type='tertiary'
               onClick={onBack}
-              style={{ color: '#1890ff', padding: 0 }}
+              style={{ color: 'var(--semi-color-primary)', padding: 0 }}
             >
               返回登录
             </Button>
@@ -231,7 +239,7 @@ const TwoFAVerification = ({
           style={{
             marginTop: 24,
             padding: 16,
-            background: '#f6f8fa',
+            background: 'var(--semi-color-fill-0)',
             borderRadius: 6,
           }}
         >

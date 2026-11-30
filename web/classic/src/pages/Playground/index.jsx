@@ -200,12 +200,10 @@ const Playground = () => {
       let messages = [...message];
 
       // 如果存在用户消息
-      if (
-        !(
-          messages.length === 0 ||
-          messages.every((msg) => msg.role !== MESSAGE_ROLES.USER)
-        )
-      ) {
+      if (!(
+        messages.length === 0 ||
+        messages.every((msg) => msg.role !== MESSAGE_ROLES.USER)
+      )) {
         // 处理最后一个用户消息的图片
         for (let i = messages.length - 1; i >= 0; i--) {
           if (messages[i].role === MESSAGE_ROLES.USER) {
@@ -467,7 +465,7 @@ const Playground = () => {
               bg-transparent border-r-0 flex-shrink-0 overflow-auto mt-[60px]
               ${
                 isMobile
-                  ? 'fixed top-0 left-0 right-0 bottom-0 z-[1000] w-full h-auto bg-white shadow-lg'
+                  ? 'fixed top-0 left-0 right-0 bottom-0 z-[1000] w-full h-auto bg-semi-color-bg-1 shadow-lg'
                   : 'relative z-[1] w-80 h-[calc(100vh-66px)]'
               }
             `}
@@ -534,7 +532,7 @@ const Playground = () => {
 
             {/* 调试面板 - 移动端覆盖层 */}
             {showDebugPanel && isMobile && (
-              <div className='fixed top-0 left-0 right-0 bottom-0 z-[1000] bg-white overflow-auto shadow-lg'>
+              <div className='fixed top-0 left-0 right-0 bottom-0 z-[1000] bg-semi-color-bg-1 overflow-auto shadow-lg'>
                 <OptimizedDebugPanel
                   debugData={debugData}
                   activeDebugTab={activeDebugTab}

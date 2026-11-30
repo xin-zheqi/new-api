@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Card,
@@ -31,13 +31,31 @@ import {
 import { API, showSuccess, showError } from '../../../helpers';
 import { StatusContext } from '../../../context/Status';
 import { mergeAdminConfig } from '../../../hooks/common/useSidebar';
+import { parseHeaderNavModules } from '../../../helpers/headerNavModules';
 
 const { Text } = Typography;
 
 export default function SettingsSidebarModulesAdmin(props) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
+  const saveLocked = loading || props.saveLocked;
   const [statusState, statusDispatch] = useContext(StatusContext);
+  const savedCatalog = useMemo(() => {
+    const value = parseHeaderNavModules(
+      props.options?.HeaderNavModules,
+    ).pricing;
+    return {
+      enabled: typeof value === 'boolean' ? value : value?.enabled !== false,
+      requireAuth: typeof value === 'object' && value?.requireAuth === true,
+    };
+  }, [props.options?.HeaderNavModules]);
+  const [catalog, setCatalog] = useState(savedCatalog);
+  const [persistedCatalog, setPersistedCatalog] = useState(savedCatalog);
+
+  useEffect(() => {
+    setCatalog(savedCatalog);
+    setPersistedCatalog(savedCatalog);
+  }, [savedCatalog.enabled, savedCatalog.requireAuth]);
 
   // 左侧边栏模块管理状态（管理员全局控制）
   const [sidebarModulesAdmin, setSidebarModulesAdmin] = useState({
@@ -140,41 +158,73 @@ export default function SettingsSidebarModulesAdmin(props) {
       },
     };
     setSidebarModulesAdmin(defaultModules);
+    setCatalog({ enabled: true, requireAuth: false });
     showSuccess(t('已重置为默认配置'));
   }
 
   // 保存配置
   async function onSubmit() {
+    if (saveLocked) return;
+    const releaseSave = props.acquireSave?.();
+    if (props.acquireSave && !releaseSave) return;
     setLoading(true);
     try {
       const res = await API.put('/api/option/', {
         key: 'SidebarModulesAdmin',
         value: JSON.stringify(sidebarModulesAdmin),
       });
-      const { success, message } = res.data;
-      if (success) {
-        showSuccess(t('保存成功'));
-
-        // 立即更新StatusContext中的状态
-        statusDispatch({
-          type: 'set',
-          payload: {
-            ...statusState.status,
-            SidebarModulesAdmin: JSON.stringify(sidebarModulesAdmin),
+      if (!res.data.success) {
+        showError(res.data.message);
+        return;
+      }
+      const status = {
+        ...statusState.status,
+        SidebarModulesAdmin: JSON.stringify(sidebarModulesAdmin),
+      };
+      // Publish each successful write, including when a later write fails.
+      // This keeps the UI consistent without pretending two option writes
+      // form a transaction.
+      statusDispatch({ type: 'set', payload: status });
+      if (
+        catalog.enabled !== persistedCatalog.enabled ||
+        catalog.requireAuth !== persistedCatalog.requireAuth
+      ) {
+        // Keep the existing catalog permission contract used by App and the
+        // server; changing its location in Wynn must not migrate stored data.
+        const modules = parseHeaderNavModules(
+          statusState.status?.HeaderNavModules ??
+            props.options?.HeaderNavModules,
+        );
+        const value = JSON.stringify({
+          ...modules,
+          pricing: {
+            ...(typeof modules.pricing === 'object' ? modules.pricing : {}),
+            ...catalog,
           },
         });
-
-        // 刷新父组件状态
-        if (props.refresh) {
-          await props.refresh();
+        const catalogResponse = await API.put('/api/option/', {
+          key: 'HeaderNavModules',
+          value,
+        });
+        if (!catalogResponse.data.success) {
+          showError(catalogResponse.data.message);
+          return;
         }
-      } else {
-        showError(message);
+        setPersistedCatalog(catalog);
+        statusDispatch({
+          type: 'set',
+          payload: { ...status, HeaderNavModules: value },
+        });
+      }
+      showSuccess(t('保存成功'));
+      if (props.refresh) {
+        await props.refresh();
       }
     } catch (error) {
       showError(t('保存失败，请重试'));
     } finally {
       setLoading(false);
+      releaseSave?.();
     }
   }
 
@@ -189,7 +239,7 @@ export default function SettingsSidebarModulesAdmin(props) {
         setSidebarModulesAdmin(mergeAdminConfig(null));
       }
     }
-  }, [props.options]);
+  }, [props.options?.SidebarModulesAdmin]);
 
   // 区域配置数据
   const sectionConfigs = [
@@ -295,6 +345,44 @@ export default function SettingsSidebarModulesAdmin(props) {
           '全局控制侧边栏区域和功能显示，管理员隐藏的功能用户无法启用',
         )}
       >
+        <section className='mb-8' aria-label={t('Service access')}>
+          <h3 className='mb-4 text-base font-semibold text-semi-color-text-0'>
+            {t('Service access')}
+          </h3>
+          <Row gutter={[16, 16]}>
+            <Col xs={24} sm={12} md={8} lg={6} xl={6}>
+              <Card bodyStyle={{ padding: '16px' }}>
+                <div className='flex items-center justify-between gap-4'>
+                  <span className='font-semibold text-semi-color-text-0'>
+                    {t('模型广场')}
+                  </span>
+                  <Switch
+                    aria-label={t('模型广场')}
+                    checked={catalog.enabled}
+                    disabled={saveLocked}
+                    onChange={(enabled) => setCatalog({ ...catalog, enabled })}
+                  />
+                </div>
+                <div className='mt-4 border-t border-semi-color-border pt-4'>
+                  <div className='flex items-center justify-between gap-4'>
+                    <span>{t('需要登录访问')}</span>
+                    <Switch
+                      aria-label={t('需要登录访问')}
+                      checked={catalog.requireAuth}
+                      disabled={saveLocked || !catalog.enabled}
+                      onChange={(requireAuth) =>
+                        setCatalog({ ...catalog, requireAuth })
+                      }
+                    />
+                  </div>
+                  <Text type='secondary' className='mt-3 block'>
+                    {t('开启后未登录用户无法访问模型广场')}
+                  </Text>
+                </div>
+              </Card>
+            </Col>
+          </Row>
+        </section>
         {sectionConfigs.map((section) => (
           <div key={section.key} style={{ marginBottom: '32px' }}>
             {/* 区域标题和总开关 */}
@@ -335,6 +423,7 @@ export default function SettingsSidebarModulesAdmin(props) {
               </div>
               <Switch
                 checked={sidebarModulesAdmin[section.key]?.enabled}
+                disabled={saveLocked}
                 onChange={handleSectionChange(section.key)}
                 size='default'
               />
@@ -393,7 +482,10 @@ export default function SettingsSidebarModulesAdmin(props) {
                           }
                           onChange={handleModuleChange(section.key, module.key)}
                           size='default'
-                          disabled={!sidebarModulesAdmin[section.key]?.enabled}
+                          disabled={
+                            saveLocked ||
+                            !sidebarModulesAdmin[section.key]?.enabled
+                          }
                         />
                       </div>
                     </div>
@@ -418,6 +510,7 @@ export default function SettingsSidebarModulesAdmin(props) {
             size='default'
             type='tertiary'
             onClick={resetSidebarModules}
+            disabled={saveLocked}
             style={{
               borderRadius: '6px',
               fontWeight: '500',
@@ -430,6 +523,7 @@ export default function SettingsSidebarModulesAdmin(props) {
             type='primary'
             onClick={onSubmit}
             loading={loading}
+            disabled={saveLocked}
             style={{
               borderRadius: '6px',
               fontWeight: '500',

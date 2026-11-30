@@ -86,16 +86,6 @@ export const useHeaderBar = ({ onMobileMenuToggle, drawerOpen }) => {
     return null;
   }, [headerNavModulesConfig]);
 
-  // 获取模型广场权限配置
-  const pricingRequireAuth = useMemo(() => {
-    if (headerNavModules?.pricing) {
-      return typeof headerNavModules.pricing === 'object'
-        ? headerNavModules.pricing.requireAuth
-        : false; // 默认不需要登录
-    }
-    return false; // 默认不需要登录
-  }, [headerNavModules]);
-
   const isConsoleRoute = location.pathname.startsWith('/console');
 
   const theme = useTheme();
@@ -247,7 +237,6 @@ export const useHeaderBar = ({ onMobileMenuToggle, drawerOpen }) => {
     theme,
     drawerOpen,
     headerNavModules,
-    pricingRequireAuth,
 
     // Actions
     logout,

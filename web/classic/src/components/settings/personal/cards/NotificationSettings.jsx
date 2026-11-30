@@ -598,7 +598,7 @@ const NotificationSettings = ({
                             language='json'
                           />
                         </div>
-                        <div className='text-xs text-gray-500 leading-relaxed'>
+                        <div className='text-xs text-semi-color-text-2 leading-relaxed'>
                           <div>
                             <strong>type:</strong>{' '}
                             {t('通知类型 (quota_exceed: 额度预警)')}{' '}
@@ -650,30 +650,30 @@ const NotificationSettings = ({
                       ]}
                     />
 
-                    <div className='mt-3 p-4 bg-gray-50/50 rounded-xl'>
-                      <div className='text-sm text-gray-700 mb-3'>
+                    <div className='mt-3 p-4 bg-semi-color-fill-0 rounded-xl'>
+                      <div className='text-sm text-semi-color-text-1 mb-3'>
                         <strong>{t('模板示例')}</strong>
                       </div>
-                      <div className='text-xs text-gray-600 font-mono bg-white p-3 rounded-lg shadow-sm mb-4'>
+                      <div className='text-xs text-semi-color-text-2 font-mono bg-semi-color-bg-1 p-3 rounded-lg shadow-sm mb-4'>
                         https://api.day.app/yourkey/{'{{title}}'}/
                         {'{{content}}'}?sound=alarm&group=quota
                       </div>
-                      <div className='text-xs text-gray-500 space-y-2'>
+                      <div className='text-xs text-semi-color-text-2 space-y-2'>
                         <div>
                           • <strong>{'title'}:</strong> {t('通知标题')}
                         </div>
                         <div>
                           • <strong>{'content'}:</strong> {t('通知内容')}
                         </div>
-                        <div className='mt-3 pt-3 border-t border-gray-200'>
-                          <span className='text-gray-400'>
+                        <div className='mt-3 pt-3 border-t border-semi-color-border'>
+                          <span className='text-semi-color-text-2'>
                             {t('更多参数请参考')}
                           </span>{' '}
                           <a
                             href='https://github.com/Finb/Bark'
                             target='_blank'
                             rel='noopener noreferrer'
-                            className='text-blue-500 hover:text-blue-600 font-medium'
+                            className='text-semi-color-primary hover:text-semi-color-primary font-medium'
                           >
                             Bark {t('官方文档')}
                           </a>
@@ -751,11 +751,11 @@ const NotificationSettings = ({
                       style={{ width: '100%', maxWidth: '300px' }}
                     />
 
-                    <div className='mt-3 p-4 bg-gray-50/50 rounded-xl'>
-                      <div className='text-sm text-gray-700 mb-3'>
+                    <div className='mt-3 p-4 bg-semi-color-fill-0 rounded-xl'>
+                      <div className='text-sm text-semi-color-text-1 mb-3'>
                         <strong>{t('配置说明')}</strong>
                       </div>
-                      <div className='text-xs text-gray-500 space-y-2'>
+                      <div className='text-xs text-semi-color-text-2 space-y-2'>
                         <div>
                           1. {t('在Gotify服务器的应用管理中创建新应用')}
                         </div>
@@ -766,15 +766,15 @@ const NotificationSettings = ({
                           )}
                         </div>
                         <div>3. {t('填写Gotify服务器的完整URL地址')}</div>
-                        <div className='mt-3 pt-3 border-t border-gray-200'>
-                          <span className='text-gray-400'>
+                        <div className='mt-3 pt-3 border-t border-semi-color-border'>
+                          <span className='text-semi-color-text-2'>
                             {t('更多信息请参考')}
                           </span>{' '}
                           <a
                             href='https://gotify.net/'
                             target='_blank'
                             rel='noopener noreferrer'
-                            className='text-blue-500 hover:text-blue-600 font-medium'
+                            className='text-semi-color-primary hover:text-semi-color-primary font-medium'
                           >
                             Gotify {t('官方文档')}
                           </a>
@@ -898,7 +898,7 @@ const NotificationSettings = ({
                           }}
                         >
                           <div>
-                            <div className='font-semibold text-base text-gray-900 mb-1'>
+                            <div className='font-semibold text-base text-semi-color-text-0 mb-1'>
                               {section.title}
                             </div>
                             <Typography.Text
@@ -938,7 +938,7 @@ const NotificationSettings = ({
                                 xl={8}
                               >
                                 <Card
-                                  className={`!rounded-xl border border-gray-200 hover:border-blue-300 transition-all duration-200 ${
+                                  className={`!rounded-xl border border-semi-color-border hover:border-semi-color-primary transition-all duration-200 ${
                                     sidebarModulesUser[section.key]?.enabled !==
                                     false
                                       ? ''
@@ -949,7 +949,7 @@ const NotificationSettings = ({
                                 >
                                   <div className='flex justify-between items-center h-full'>
                                     <div className='flex-1 text-left'>
-                                      <div className='font-semibold text-sm text-gray-900 mb-1'>
+                                      <div className='font-semibold text-sm text-semi-color-text-0 mb-1'>
                                         {module.title}
                                       </div>
                                       <Typography.Text

@@ -328,7 +328,11 @@ export default function SettingsSidebarModulesUser() {
       description: t('用户个人功能'),
       modules: [
         { key: 'topup', title: t('钱包管理'), description: t('余额充值管理') },
-        { key: 'lottery', title: t('抽奖活动'), description: t('抽奖参与和奖品查看') },
+        {
+          key: 'lottery',
+          title: t('抽奖活动'),
+          description: t('抽奖参与和奖品查看'),
+        },
         {
           key: 'personal',
           title: t('个人设置'),
@@ -399,14 +403,14 @@ export default function SettingsSidebarModulesUser() {
           <Typography.Text className='text-lg font-medium'>
             {t('左侧边栏个人设置')}
           </Typography.Text>
-          <div className='text-xs text-gray-600'>
+          <div className='text-xs text-semi-color-text-2'>
             {t('个性化设置左侧边栏的显示内容')}
           </div>
         </div>
       </div>
 
       <div className='mb-4'>
-        <Text type='secondary' className='text-sm text-gray-600'>
+        <Text type='secondary' className='text-sm text-semi-color-text-2'>
           {t('您可以个性化设置侧边栏的要显示功能')}
         </Text>
       </div>
@@ -414,12 +418,12 @@ export default function SettingsSidebarModulesUser() {
       {sectionConfigs.map((section) => (
         <div key={section.key} className='mb-6'>
           {/* 区域标题和总开关 */}
-          <div className='flex justify-between items-center mb-4 p-4 bg-gray-50 rounded-xl border border-gray-200'>
+          <div className='flex justify-between items-center mb-4 p-4 bg-semi-color-fill-0 rounded-xl border border-semi-color-border'>
             <div>
-              <div className='font-semibold text-base text-gray-900 mb-1'>
+              <div className='font-semibold text-base text-semi-color-text-0 mb-1'>
                 {section.title}
               </div>
-              <Text className='text-xs text-gray-600'>
+              <Text className='text-xs text-semi-color-text-2'>
                 {section.description}
               </Text>
             </div>
@@ -435,7 +439,7 @@ export default function SettingsSidebarModulesUser() {
             {section.modules.map((module) => (
               <Col key={module.key} xs={24} sm={12} md={8} lg={6} xl={6}>
                 <Card
-                  className={`!rounded-xl border border-gray-200 hover:border-blue-300 transition-all duration-200 ${
+                  className={`!rounded-xl border border-semi-color-border hover:border-semi-color-primary transition-all duration-200 ${
                     sidebarModulesUser[section.key]?.enabled !== false
                       ? ''
                       : 'opacity-50'
@@ -445,10 +449,10 @@ export default function SettingsSidebarModulesUser() {
                 >
                   <div className='flex justify-between items-center h-full'>
                     <div className='flex-1 text-left'>
-                      <div className='font-semibold text-sm text-gray-900 mb-1'>
+                      <div className='font-semibold text-sm text-semi-color-text-0 mb-1'>
                         {module.title}
                       </div>
-                      <Text className='text-xs text-gray-600 leading-relaxed block'>
+                      <Text className='text-xs text-semi-color-text-2 leading-relaxed block'>
                         {module.description}
                       </Text>
                     </div>
@@ -474,7 +478,7 @@ export default function SettingsSidebarModulesUser() {
       ))}
 
       {/* 底部按钮 */}
-      <div className='flex justify-end gap-3 mt-6 pt-4 border-t border-gray-200'>
+      <div className='flex justify-end gap-3 mt-6 pt-4 border-t border-semi-color-border'>
         <Button
           type='tertiary'
           onClick={resetSidebarModules}

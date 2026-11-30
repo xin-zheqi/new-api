@@ -31,6 +31,7 @@ import { useWorkspaceActivity } from '../../hooks/common/useWorkspaceActivity';
 import { SubscriptionPanel, TokenPanel, TicketPanel } from './ResourcePanels';
 import { AccountPanel, AnnouncementPanel } from './WorkspaceAside';
 import { UsagePreview, RecentActivity } from './ActivityPanels';
+import '../../styles/enterprise-workspace.css';
 
 const Workspace = () => {
   const { t } = useTranslation();

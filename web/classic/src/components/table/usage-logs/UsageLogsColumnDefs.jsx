@@ -775,7 +775,7 @@ export const getLogsColumns = ({
               '根据 Anthropic 协定，/v1/messages 的输入 tokens 仅统计非缓存输入，不包含缓存读取与缓存写入 tokens。',
             )}
           >
-            <IconHelpCircle className='text-gray-400 cursor-help' />
+            <IconHelpCircle className='text-semi-color-text-3 cursor-help' />
           </Tooltip>
         </div>
       ),
@@ -877,7 +877,7 @@ export const getLogsColumns = ({
               '系统会强制记录使用日志和错误日志的客户端IP，用于安全审计',
             )}
           >
-            <IconHelpCircle className='text-gray-400 cursor-help' />
+            <IconHelpCircle className='text-semi-color-text-3 cursor-help' />
           </Tooltip>
         </div>
       ),

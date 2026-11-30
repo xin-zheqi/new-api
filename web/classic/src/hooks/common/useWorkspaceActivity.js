@@ -83,7 +83,7 @@ export function useWorkspaceActivity({
       usage: Boolean(modules.usage),
     };
     // Server time supplies the end; a slightly fast client clock must not make
-    // the request invalid. The returned range defines the displayed hour bins.
+    // the request invalid. The returned range and precision define the bins.
     if (modules.usage) {
       if (usageRange === 'today')
         params.start_timestamp = Math.floor(start.getTime() / 1000);
@@ -121,28 +121,47 @@ export function useWorkspaceActivity({
                   ].every(Number.isFinite),
               );
           } else {
+            const fineBucketSeconds =
+              usageRange === '3600'
+                ? 300
+                : ['10800', '18000'].includes(usageRange)
+                  ? 900
+                  : 3600;
+            // Older servers and installations without consume logs retain
+            // hourly aggregates. A local calendar day may last 25 hours.
+            const maxRangeSeconds =
+              usageRange === 'today' ? 25 * 3600 : Number(usageRange);
+            const bucketSeconds = value?.bucket_seconds;
+            const span = value?.end_timestamp - value?.start_timestamp;
             valid =
               value?.enabled === false ||
               (value?.enabled === true &&
-                [
-                  value.start_timestamp,
-                  value.end_timestamp,
-                  value.quota,
-                  value.count,
-                  value.token_used,
-                ].every(Number.isFinite) &&
-                value.end_timestamp >= value.start_timestamp &&
-                value.end_timestamp - value.start_timestamp <= 30 * 86400 &&
-                value.bucket_seconds === 3600 &&
+                [value.start_timestamp, value.end_timestamp].every(
+                  Number.isSafeInteger,
+                ) &&
+                [value.quota, value.count, value.token_used].every(
+                  Number.isFinite,
+                ) &&
+                value.start_timestamp > 0 &&
+                span >= 0 &&
+                span <= Math.min(maxRangeSeconds, 30 * 86400) &&
+                (bucketSeconds === 3600 ||
+                  bucketSeconds === fineBucketSeconds) &&
+                value.start_timestamp % bucketSeconds === 0 &&
+                value.end_timestamp % bucketSeconds === 0 &&
                 Array.isArray(value.hourly) &&
-                value.hourly.length <= 721 &&
-                value.hourly.every((item) =>
-                  [
-                    item.created_at,
-                    item.quota,
-                    item.count,
-                    item.token_used,
-                  ].every(Number.isFinite),
+                value.hourly.length <= span / bucketSeconds + 1 &&
+                value.hourly.every(
+                  (item, index) =>
+                    Number.isSafeInteger(item?.created_at) &&
+                    item.created_at >= value.start_timestamp &&
+                    item.created_at <= value.end_timestamp &&
+                    item.created_at % bucketSeconds === 0 &&
+                    (index === 0 ||
+                      item.created_at > value.hourly[index - 1].created_at) &&
+                    [item.quota, item.count, item.token_used].every(
+                      Number.isFinite,
+                    ),
                 ));
           }
           parsed[key] = valid

@@ -22,9 +22,10 @@ import { Banner, Tag } from '@douyinfe/semi-ui';
 export default function Matches({ result }) {
   const { t } = useTranslation();
   return (
-    <div className='flex flex-col gap-3'>
-      <div>
-        {t('Matches')}: {result.count}
+    <div className='classic-audit-matches'>
+      <div className='classic-audit-match-count'>
+        <span>{t('Matches')}</span>
+        <strong>{result.count}</strong>
       </div>
       {result.truncated && (
         <Banner
@@ -35,28 +36,23 @@ export default function Matches({ result }) {
         />
       )}
       {result.matches.map((match, index) => (
-        <article
-          key={index}
-          className='rounded-xl border p-3 flex flex-col gap-2'
-        >
-          <div className='flex flex-wrap gap-2'>
+        <article key={index} className='classic-audit-match'>
+          <div className='classic-audit-match-heading'>
             <strong>
               {index + 1}. {match.rule_name}
             </strong>
             <Tag>{t(match.action)}</Tag>
             {match.applied && <Tag color='blue'>{t('Applied')}</Tag>}
           </div>
-          <code className='break-all text-xs'>{match.path}</code>
-          <span>{t('Matched text')}</span>
-          <pre className='max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg p-2 bg-[var(--semi-color-fill-0)]'>
-            {match.original}
-          </pre>
+          <code className='classic-audit-match-path'>{match.path}</code>
+          <span className='classic-audit-match-label'>{t('Matched text')}</span>
+          <pre>{match.original}</pre>
           {match.action === 'replace' && (
             <>
-              <span>{t('Replacement')}</span>
-              <pre className='max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg p-2 bg-[var(--semi-color-fill-0)]'>
-                {match.replacement || t('(empty)')}
-              </pre>
+              <span className='classic-audit-match-label'>
+                {t('Replacement')}
+              </span>
+              <pre>{match.replacement || t('(empty)')}</pre>
             </>
           )}
           {match.overlap && (

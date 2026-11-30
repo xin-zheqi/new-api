@@ -272,8 +272,8 @@ export default function UpstreamRisk() {
   ];
 
   return (
-    <div className='mt-[60px] p-2 md:p-4'>
-      <Card className='!rounded-2xl'>
+    <div className='classic-console-page'>
+      <Card bordered={false} shadows={false} className='classic-table-panel'>
         <div className='flex flex-col gap-4'>
           <div className='flex flex-wrap justify-between items-center gap-3'>
             <Space>

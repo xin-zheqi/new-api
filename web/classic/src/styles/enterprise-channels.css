@@ -5,6 +5,8 @@
   min-width: 0;
   flex-direction: column;
   gap: 16px;
+  height: var(--classic-console-available-height);
+  min-height: 520px;
 }
 
 .classic-channel-page-header {
@@ -14,6 +16,11 @@
   flex-wrap: wrap;
   gap: 12px 20px;
   min-height: 36px;
+  flex-shrink: 0;
+}
+
+.classic-channel-page > .semi-banner {
+  flex-shrink: 0;
 }
 
 .classic-channel-page-header h1 {
@@ -43,9 +50,11 @@
 }
 
 .classic-channel-panel.semi-card {
-  height: calc(100dvh - 170px);
-  min-height: 440px;
-  max-height: calc(100dvh - 170px);
+  /* The title and optional passthrough warning share the viewport budget. */
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
 }
 
 .classic-channel-panel > .semi-card-header {
@@ -190,8 +199,28 @@
   }
 }
 
+/* A wrapped toolbar plus a warning can consume a short desktop viewport.
+   Let the page scroll instead of compressing the records into a single row. */
+@media (min-width: 768px) and (max-height: 700px) {
+  .classic-channel-page {
+    height: auto;
+    min-height: var(--classic-console-available-height);
+  }
+
+  .classic-channel-panel.semi-card {
+    flex: 0 0 auto;
+  }
+
+  .classic-channel-panel > .semi-card-body {
+    flex: 0 1 auto;
+    max-height: 50dvh;
+  }
+}
+
 @media (max-width: 767px) {
   .classic-channel-page {
+    height: auto;
+    min-height: 0;
     gap: 12px;
   }
 

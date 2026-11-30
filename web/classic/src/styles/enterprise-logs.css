@@ -43,11 +43,11 @@ For commercial licensing, please contact support@quantumnous.com
 
 .classic-log-panel.semi-card {
   min-width: 0;
-  height: calc(100dvh - 160px);
+  height: calc(var(--classic-console-available-height) - 52px);
   min-height: 440px;
-  max-height: calc(100dvh - 160px);
-  border: 1px solid var(--semi-color-border);
-  border-radius: 10px;
+  max-height: calc(var(--classic-console-available-height) - 52px);
+  border: 0;
+  border-radius: 0;
   background: var(--semi-color-bg-1);
   box-shadow: none;
 }

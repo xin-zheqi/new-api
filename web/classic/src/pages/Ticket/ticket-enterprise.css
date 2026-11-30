@@ -1,14 +1,7 @@
 /* Keep the enterprise inbox local to the ticket feature. The shared thread is
    also used by the admin sheet; reply, attachment and close handlers stay shared. */
 .classic-ticket-page {
-  margin-top: 60px;
-  width: 100%;
-  padding: 12px 8px 32px;
   color: var(--semi-color-text-0);
-}
-.classic-ticket-page-content {
-  max-width: 1440px;
-  margin-inline: auto;
 }
 .classic-ticket-page-header {
   display: flex;
@@ -25,8 +18,6 @@
   display: grid;
   grid-template-columns: 310px minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--semi-color-border);
-  border-radius: 8px;
   background: var(--semi-color-bg-1);
 }
 .classic-ticket-list-pane {
@@ -229,9 +220,6 @@
   }
 }
 @media (max-width: 767px) {
-  .classic-ticket-page {
-    padding-inline: 0;
-  }
   .classic-ticket-page-header {
     margin-bottom: 16px;
   }

@@ -1,8 +1,5 @@
 /* Wallet-only presentation: payment, subscription and transfer flows stay shared. */
 .classic-wallet {
-  max-width: 1480px;
-  margin: 60px auto 0;
-  padding: 12px 8px 32px;
   color: var(--semi-color-text-0);
 }
 
@@ -367,10 +364,6 @@
 }
 
 @media (max-width: 640px) {
-  .classic-wallet {
-    padding: 16px 11px 28px;
-  }
-
   .classic-wallet-heading h1 {
     font-size: 22px;
   }

@@ -238,12 +238,17 @@ for (const theme of ['light', 'dark']) {
           exact: true,
         });
         await keyword.fill('gpt-4.1');
-        const beforeSearch = requests.filter(
-          (request) => request.url.pathname === '/api/content-audit/records',
-        ).length;
+        // React StrictMode can mount the records tab twice in the local build,
+        // so the number of initial unfiltered reads is not a stable contract.
+        // The behavior we need to protect is that typing does not issue a
+        // keyword query until the explicit Search action is submitted.
         assert.equal(
-          beforeSearch,
-          1,
+          requests.filter(
+            (request) =>
+              request.url.pathname === '/api/content-audit/records' &&
+              request.url.searchParams.get('keyword') === 'gpt-4.1',
+          ).length,
+          0,
           'editing a filter does not run an unbounded live search',
         );
         const filtered = page.waitForResponse((response) => {

@@ -101,7 +101,10 @@ const Workspace = () => {
     .filter(Boolean);
 
   return (
-    <section className='classic-workspace' aria-labelledby='workspace-title'>
+    <section
+      className='classic-console-page classic-workspace'
+      aria-labelledby='workspace-title'
+    >
       <header className='classic-workspace-header'>
         <h1 id='workspace-title'>{t('控制台')}</h1>
         <div className='classic-workspace-tools'>

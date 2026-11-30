@@ -72,19 +72,20 @@ const PageLayout = () => {
 
   const shouldHideFooter = cardProPages.includes(location.pathname);
 
+  const isConsoleRoute = location.pathname.startsWith('/console');
   const shouldInnerPadding =
-    location.pathname.includes('/console') &&
+    isConsoleRoute &&
     !location.pathname.startsWith('/console/chat') &&
     location.pathname !== '/console/playground';
 
-  const isConsoleRoute = location.pathname.startsWith('/console');
-  const isInvoiceRoute =
-    location.pathname === '/console/invoice' ||
-    location.pathname === '/console/invoice/admin';
-  const isIdentityReviewRoute =
-    location.pathname === '/console/identity-reviews';
   const showSider = isConsoleRoute && (!isMobile || drawerOpen);
   const isFixedLayout = isConsoleRoute || location.pathname === '/pricing';
+  let contentClassName;
+  if (shouldInnerPadding) {
+    contentClassName = 'classic-console-content';
+  } else if (!isFixedLayout) {
+    contentClassName = 'public-page-content';
+  }
 
   useEffect(() => {
     if (isMobile && drawerOpen && collapsed) {
@@ -229,24 +230,16 @@ const PageLayout = () => {
               display: 'flex',
               flexDirection: 'column',
               minHeight: 0,
+              minWidth: 0,
             }}
           >
             <Content
-              className={isFixedLayout ? undefined : 'public-page-content'}
+              className={contentClassName}
               style={{
                 flex: isFixedLayout ? '1 0 auto' : '1 1 auto',
                 overflowY: isFixedLayout && !isMobile ? 'hidden' : 'visible',
                 WebkitOverflowScrolling: 'touch',
-                padding:
-                  isInvoiceRoute || isIdentityReviewRoute
-                    ? isMobile
-                      ? '69px 5px 5px'
-                      : '88px 24px 24px'
-                    : shouldInnerPadding
-                      ? isMobile
-                        ? '5px'
-                        : '24px'
-                      : '0',
+                padding: shouldInnerPadding ? undefined : 0,
                 position: 'relative',
                 minHeight: 0,
               }}

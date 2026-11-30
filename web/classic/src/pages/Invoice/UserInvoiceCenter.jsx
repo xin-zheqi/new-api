@@ -536,7 +536,7 @@ const UserInvoiceCenter = () => {
   };
 
   return (
-    <div className='classic-invoice-page'>
+    <div className='classic-console-page classic-invoice-page'>
       <header className='classic-invoice-page-header'>
         <h1>{t('Invoice Center')}</h1>
         <div className='classic-invoice-page-actions'>

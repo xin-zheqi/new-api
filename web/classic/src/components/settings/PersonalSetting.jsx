@@ -578,9 +578,9 @@ const PersonalSetting = () => {
   };
 
   return (
-    <div className='classic-personal-page mt-[60px]'>
+    <div className='classic-console-page classic-personal-page'>
       <div className='flex justify-center'>
-        <div className='classic-personal-container w-full max-w-7xl mx-auto px-2'>
+        <div className='classic-personal-container w-full'>
           <header className='classic-personal-page-heading'>
             <h1>{t('个人设置')}</h1>
           </header>

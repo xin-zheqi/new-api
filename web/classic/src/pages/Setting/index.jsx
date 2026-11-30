@@ -227,7 +227,7 @@ const Setting = () => {
     }
   }, [location.search]);
   return (
-    <div className='mt-[60px] px-2'>
+    <div className='classic-console-page'>
       <Layout>
         <Layout.Content>
           <Tabs

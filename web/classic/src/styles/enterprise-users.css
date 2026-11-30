@@ -24,6 +24,8 @@ For commercial licensing, please contact support@quantumnous.com
   min-width: 0;
   flex-direction: column;
   gap: 16px;
+  height: var(--classic-console-available-height);
+  min-height: 520px;
 }
 
 .classic-users-page-header {
@@ -32,6 +34,7 @@ For commercial licensing, please contact support@quantumnous.com
   justify-content: space-between;
   gap: 12px 20px;
   min-height: 36px;
+  flex-shrink: 0;
 }
 
 .classic-users-page-header h1 {
@@ -82,9 +85,10 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .classic-users-panel.semi-card {
-  height: calc(100dvh - 170px);
-  min-height: 440px;
-  max-height: calc(100dvh - 170px);
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
 }
 
 .classic-users-panel > .semi-card-header {
@@ -206,6 +210,11 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 @media (max-width: 767px) {
+  .classic-users-page {
+    height: auto;
+    min-height: 0;
+  }
+
   .classic-users-page {
     gap: 12px;
   }

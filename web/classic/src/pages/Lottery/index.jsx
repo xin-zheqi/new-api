@@ -1221,7 +1221,7 @@ export default function Lottery() {
   ];
 
   return (
-    <div className='mt-[60px] px-2'>
+    <div className='classic-console-page'>
       <Spin spinning={loading}>
         <div className='mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between'>
           <div>

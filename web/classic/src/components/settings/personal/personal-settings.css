@@ -22,7 +22,6 @@ For commercial licensing, please contact support@quantumnous.com
 .classic-personal-page {
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding-bottom: 24px;
   scrollbar-gutter: stable;
 }
 
@@ -33,13 +32,11 @@ For commercial licensing, please contact support@quantumnous.com
     display: flex;
     flex: 1 1 auto !important;
     flex-direction: column;
-    padding-top: 84px !important;
   }
 
   .classic-personal-page {
     flex: 1;
     min-height: 0;
-    margin-top: 0 !important;
   }
 }
 
@@ -282,7 +279,6 @@ For commercial licensing, please contact support@quantumnous.com
   .classic-personal-page {
     max-height: none;
     overflow: visible;
-    padding: 16px 0 24px;
     scrollbar-gutter: auto;
   }
 

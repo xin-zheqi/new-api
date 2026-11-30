@@ -269,3 +269,37 @@ docker run --rm --network newapi-log-stat-test-net `
 
 数据库查询和索引的最终范围及真实数据库验证见
 `docs/database-query-audit.md`。构建发布结果由发布交接记录另行列出。
+
+## 2026-11-30 控制台页面宽度与边距
+
+Wynn UI 的普通控制台页面统一由 `PageLayout` 提供顶栏偏移和页面边距：
+桌面 24px、平板 20px、手机 12px。页面根使用 `classic-console-page`，
+不再各自设置 1440/1480px 最大宽度或重复的顶部、侧边距。钱包、发票、
+控制台、个人设置、工单、内容审计、令牌和管理页面均使用这套规则。
+公共页面的阅读宽度、聊天与在线调试的专用布局保持独立。
+
+列表、上游风控、内容审计和工单去掉包围整个工作区域的外框，保留内部
+卡片、字段、表格行及工单分栏的边界。表格控件和结果区保留内部边距，
+令牌列表不再贴边。高度统一参考实际可用视口；渠道、用户、兑换码的
+外部标题和提示区域通过 flex 分配高度，手机继续使用页面自然滚动。
+
+本次没有修改接口、权限、计费、数据库或主线前端。新增浏览器回归文件
+`web/classic/src/components/layout/__tests__/console-page-layout.browser.mjs`，
+检查跨页面宽度一致、无页级外框、内部留白、顶栏遮挡和横向溢出。
+旧版失败基线在 1920px 下确认钱包两侧各 116px、发票和控制台各 136px、
+列表各 32px，日志/渠道有外框、令牌结果区内边距为零。
+
+本地截图保存在 `artifacts/page-layout-review/`，均使用虚构测试数据。
+
+发布前验证结果：
+
+- 页面统一布局浏览器回归：15/15 通过，包含跨页面、双主题、
+  1920/1440/768/390px 和 1024×600 矮屏场景。
+- 既有企业界面浏览器回归：95/95 通过；内容审计专项：7/7 通过。
+- 涉及 JSX 的 ESLint、涉及文件的 Prettier 与 `git diff --check` 均通过。
+- Docker 生产构建通过，候选为
+  `thefoolishfox1/new-api-wynn-ui:20261130-page-layout`。
+- 构建、浏览器日志分别保存在 `artifacts/page-layout-docker-build.log`、
+  `artifacts/page-layout-matrix-final.log`、
+  `artifacts/page-layout-enterprise-final.log` 和
+  `artifacts/page-layout-audit-final.log`。

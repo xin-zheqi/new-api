@@ -23,7 +23,7 @@ For commercial licensing, please contact support@quantumnous.com
 .classic-token-usage-page {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 112px);
+  max-height: var(--classic-console-available-height);
   color: var(--semi-color-text-0);
 }
 
@@ -76,17 +76,17 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .classic-token-workspace .classic-token-panel > .semi-card-header {
-  padding: 16px !important;
+  padding: 20px !important;
   border-bottom: 1px solid var(--semi-color-border);
 }
 
 .classic-token-workspace .classic-token-panel > .semi-card-body {
-  padding: 0 !important;
+  padding: 20px !important;
 }
 
 .classic-token-panel .semi-card-footer,
 .classic-token-usage-panel .semi-card-footer {
-  padding: 16px;
+  padding: 20px;
 }
 
 .classic-token-filters {
@@ -369,6 +369,11 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 @media (max-width: 767px) {
+  .classic-token-workspace .classic-token-panel > .semi-card-header,
+  .classic-token-workspace .classic-token-panel > .semi-card-body {
+    padding: 16px 12px !important;
+  }
+
   .classic-token-workspace,
   .classic-token-usage-page {
     display: block;

@@ -42,7 +42,7 @@ export default function ContentAudit() {
   }, []);
   if (!data)
     return (
-      <div className='classic-audit-page'>
+      <div className='classic-console-page classic-audit-page'>
         <header className='classic-audit-page-header'>
           <h1>{t('Content audit')}</h1>
         </header>
@@ -56,7 +56,7 @@ export default function ContentAudit() {
       </div>
     );
   return (
-    <div className='classic-audit-page'>
+    <div className='classic-console-page classic-audit-page'>
       <header className='classic-audit-page-header'>
         <h1>{t('Content audit')}</h1>
       </header>

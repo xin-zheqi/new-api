@@ -1140,7 +1140,7 @@ const TopUp = () => {
   };
 
   return (
-    <div className='classic-wallet'>
+    <div className='classic-console-page classic-wallet'>
       {/* 划转模态框 */}
       <TransferModal
         t={t}

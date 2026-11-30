@@ -297,6 +297,70 @@ body[theme-mode='dark']
 
 /* Presentation only: table sizing, scrolling, sorting and pagination stay
    with their existing components. */
+/* Console pages share one full-width canvas. The shell owns the fixed-header
+   offset and gutters; feature roots must not add another width or page inset.
+   Chat and Playground retain their dedicated edge-to-edge layouts. */
+.classic-console-content {
+  --classic-console-gutter: 24px;
+  --classic-console-available-height: calc(
+    100dvh - 64px - 2 * var(--classic-console-gutter)
+  );
+  min-width: 0;
+  padding: calc(64px + var(--classic-console-gutter))
+    var(--classic-console-gutter) var(--classic-console-gutter);
+}
+
+.classic-console-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.classic-console-content > .classic-page-error {
+  height: var(--classic-console-available-height);
+}
+
+/* CardPro is a page-level list surface, not a frame around the whole page.
+   Its table, fields and nested record cards keep their own boundaries. */
+.classic-console-content .classic-table-panel.semi-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:where(.classic-console-content) .classic-table-panel > .semi-card-header,
+:where(.classic-console-content) .classic-table-panel > .semi-card-body,
+:where(.classic-console-content) .classic-table-panel > .semi-card-footer {
+  padding: 20px !important;
+}
+
+.classic-console-content .classic-table-panel > .semi-card-header,
+.classic-console-content .classic-table-panel > .semi-card-footer {
+  flex-shrink: 0;
+}
+
+.classic-console-content .classic-table-panel > .semi-card-body {
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .classic-console-content {
+    --classic-console-gutter: 20px;
+  }
+}
+
+@media (max-width: 767px) {
+  .classic-console-content {
+    --classic-console-gutter: 12px;
+  }
+
+  :where(.classic-console-content) .classic-table-panel > .semi-card-header,
+  :where(.classic-console-content) .classic-table-panel > .semi-card-body,
+  :where(.classic-console-content) .classic-table-panel > .semi-card-footer {
+    padding: 16px 12px !important;
+  }
+}
+
 .classic-table-panel.semi-card,
 .classic-record-card.semi-card,
 .classic-dashboard-panel.semi-card {
@@ -654,9 +718,6 @@ body[theme-mode='dark']
 /* Workbench rows share column edges and gutters. A disabled or empty resource
    does not reserve a panel; the remaining sibling expands to the whole row. */
 .classic-workspace {
-  max-width: 1440px;
-  margin: 60px auto 0;
-  padding: 12px 8px 32px;
   color: var(--semi-color-text-0);
 }
 .classic-workspace-header {
@@ -1502,9 +1563,6 @@ body[theme-mode='dark'] .classic-usage-series-token_used {
   }
 }
 @media (max-width: 767px) {
-  .classic-workspace {
-    padding: 12px 0 24px;
-  }
   .classic-workspace-header {
     align-items: stretch;
     flex-direction: column;

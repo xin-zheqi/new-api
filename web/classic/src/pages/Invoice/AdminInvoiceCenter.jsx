@@ -551,7 +551,7 @@ const AdminInvoiceCenter = () => {
   );
 
   return (
-    <div className='w-full px-2 pb-6'>
+    <div className='classic-console-page'>
       <input
         ref={uploadInputRef}
         type='file'
@@ -561,7 +561,6 @@ const AdminInvoiceCenter = () => {
       />
       <CardPro
         type='type1'
-        className='!rounded-lg'
         descriptionArea={
           <div className='flex flex-wrap items-start justify-between gap-2'>
             <div>

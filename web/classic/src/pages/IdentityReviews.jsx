@@ -70,7 +70,7 @@ const IdentityReviews = () => {
 
   const labels = { university: t('高校'), enterprise: t('企业') };
   return (
-    <div className='w-full max-w-6xl mx-auto p-4 sm:p-6'>
+    <div className='classic-console-page'>
       <Typography.Title heading={3} className='mb-4'>
         {t('Identity Review')}
       </Typography.Title>

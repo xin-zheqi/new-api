@@ -302,7 +302,7 @@ const UserTicketCenter = () => {
   }
 
   return (
-    <div className='ticket-center-page classic-ticket-page'>
+    <div className='classic-console-page ticket-center-page classic-ticket-page'>
       <div className='classic-ticket-page-content'>
         <header className='classic-ticket-page-header'>
           <Title heading={3} className='m-0'>
@@ -919,10 +919,9 @@ const AdminTicketCenter = () => {
   );
 
   return (
-    <div className='ticket-admin-page mt-[60px] w-full px-2 pb-4'>
+    <div className='classic-console-page ticket-admin-page'>
       <CardPro
         type='type1'
-        className='!rounded-lg'
         descriptionArea={
           <div className='flex flex-wrap items-start justify-between gap-2'>
             <div>

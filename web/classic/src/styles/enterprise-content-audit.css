@@ -1,9 +1,6 @@
 /* Content audit keeps its existing account-scoped policy and record APIs.
    This presentation layer is isolated from the shared audit implementation. */
 .classic-audit-page {
-  max-width: 1480px;
-  margin: 60px auto 0;
-  padding: 12px 8px 32px;
   color: var(--semi-color-text-0);
   font-size: 14px;
   line-height: 1.6;
@@ -20,12 +17,16 @@
   line-height: 1.4;
 }
 
-.classic-audit-status,
-.classic-audit-panel {
+.classic-audit-status {
   min-width: 0;
   background: var(--semi-color-bg-1);
   border: 1px solid var(--semi-color-border);
   border-radius: var(--classic-panel-radius);
+}
+
+.classic-audit-panel {
+  min-width: 0;
+  background: var(--semi-color-bg-1);
 }
 
 .classic-audit-status {

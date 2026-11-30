@@ -909,8 +909,8 @@ html.dark .with-pastel-balls::before {
 .table-scroll-card {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 110px);
-  max-height: calc(100vh - 110px);
+  height: var(--classic-console-available-height, calc(100vh - 110px));
+  max-height: var(--classic-console-available-height, calc(100vh - 110px));
 }
 
 .table-scroll-card .semi-card-body {
@@ -937,8 +937,8 @@ html.dark .with-pastel-balls::before {
 
 @media (max-width: 767px) {
   .table-scroll-card {
-    height: calc(100vh - 77px);
-    max-height: calc(100vh - 77px);
+    height: var(--classic-console-available-height, calc(100vh - 77px));
+    max-height: var(--classic-console-available-height, calc(100vh - 77px));
   }
 
   .semi-input-suffix-text {

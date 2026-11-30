@@ -460,7 +460,7 @@ export default function TokenUsage() {
 
   return (
     <section
-      className='classic-token-usage-page mt-[60px] px-2'
+      className='classic-console-page classic-token-usage-page'
       aria-labelledby='token-usage-title'
     >
       <header className='classic-resource-page-header'>

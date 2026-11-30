@@ -22,7 +22,7 @@ import UserSubscriptionsPage from '../../components/table/user-subscriptions';
 
 const UserSubscription = () => {
   return (
-    <div className='mt-[60px] px-2'>
+    <div className='classic-console-page'>
       <UserSubscriptionsPage />
     </div>
   );

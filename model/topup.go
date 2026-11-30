@@ -21,7 +21,7 @@ type TopUp struct {
 	Amount               int64   `json:"amount"`
 	Money                float64 `json:"money"`
 	CreditedQuota        int64   `json:"credited_quota" gorm:"type:bigint;not null;default:0"`
-	TradeNo              string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
+	TradeNo              string  `json:"trade_no" gorm:"unique;type:varchar(255)"`
 	PaymentMethod        string  `json:"payment_method" gorm:"type:varchar(50)"`
 	PaymentProvider      string  `json:"payment_provider" gorm:"type:varchar(50);default:''"`
 	Source               string  `json:"source" gorm:"type:varchar(32);not null;default:'';index"`

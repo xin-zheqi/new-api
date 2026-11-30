@@ -404,7 +404,7 @@ type SubscriptionOrder struct {
 	PaidCurrency         string `json:"paid_currency" gorm:"type:varchar(8);not null;default:''"`
 	PlanSnapshot         string `json:"-" gorm:"type:text"`
 
-	TradeNo           string `json:"trade_no" gorm:"unique;type:varchar(255);index"`
+	TradeNo           string `json:"trade_no" gorm:"unique;type:varchar(255)"`
 	PaymentMethod     string `json:"payment_method" gorm:"type:varchar(50)"`
 	PaymentProvider   string `json:"payment_provider" gorm:"type:varchar(50);default:''"`
 	Status            string `json:"status"`
@@ -1816,13 +1816,14 @@ func HasActiveUserSubscription(userId int) (bool, error) {
 		return false, errors.New("invalid userId")
 	}
 	now := common.GetTimestamp()
-	var count int64
-	if err := DB.Model(&UserSubscription{}).
+	var sub UserSubscription
+	result := DB.Select("id").
 		Where("user_id = ? AND status = ? AND end_time > ?", userId, "active", now).
-		Count(&count).Error; err != nil {
-		return false, err
+		Limit(1).Find(&sub)
+	if result.Error != nil {
+		return false, result.Error
 	}
-	return count > 0, nil
+	return result.RowsAffected > 0, nil
 }
 
 // UserActiveSubscriptionsAllowWalletOverflow returns whether wallet balance may be used
@@ -1833,14 +1834,15 @@ func UserActiveSubscriptionsAllowWalletOverflow(userId int) (bool, error) {
 		return false, errors.New("invalid userId")
 	}
 	now := common.GetTimestamp()
-	var strictCount int64
-	if err := DB.Model(&UserSubscription{}).
+	var sub UserSubscription
+	result := DB.Select("id").
 		Where("user_id = ? AND status = ? AND end_time > ? AND allow_wallet_overflow = ?",
 			userId, "active", now, false).
-		Count(&strictCount).Error; err != nil {
-		return false, err
+		Limit(1).Find(&sub)
+	if result.Error != nil {
+		return false, result.Error
 	}
-	return strictCount == 0, nil
+	return result.RowsAffected == 0, nil
 }
 
 // GetAllUserSubscriptions returns all subscriptions (active and expired) for a user.
@@ -2440,7 +2442,7 @@ func GetSubscriptionPlanInfoByUserSubscriptionId(userSubscriptionId int) (*Subsc
 		return &cached, nil
 	}
 	var sub UserSubscription
-	if err := DB.Where("id = ?", userSubscriptionId).First(&sub).Error; err != nil {
+	if err := DB.Select("plan_id", "plan_title_snapshot").Where("id = ?", userSubscriptionId).First(&sub).Error; err != nil {
 		return nil, err
 	}
 	if planTitle := strings.TrimSpace(sub.PlanTitleSnapshot); planTitle != "" {

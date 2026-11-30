@@ -699,8 +699,7 @@ func ListInvoiceApplications(filter InvoiceAdminFilter, offset, limit int) ([]In
 		return nil, 0, ErrInvalidInvoiceFilter
 	}
 
-	query := DB.Model(&InvoiceApplication{}).
-		Joins("LEFT JOIN users u ON u.id = invoice_applications.user_id")
+	query := DB.Model(&InvoiceApplication{})
 	if filter.Status != "" {
 		query = query.Where("invoice_applications.status = ?", filter.Status)
 	}
@@ -708,6 +707,7 @@ func ListInvoiceApplications(filter InvoiceAdminFilter, offset, limit int) ([]In
 		query = query.Where("invoice_applications.user_id = ?", filter.UserId)
 	}
 	if keyword != "" {
+		query = query.Joins("LEFT JOIN users u ON u.id = invoice_applications.user_id")
 		pattern := escapeInvoiceLike(keyword)
 		condition := "(LOWER(invoice_applications.invoice_title) LIKE ? ESCAPE '!' OR LOWER(invoice_applications.taxpayer_id) LIKE ? ESCAPE '!' OR LOWER(invoice_applications.bank_name) LIKE ? ESCAPE '!' OR LOWER(u.username) LIKE ? ESCAPE '!' OR LOWER(u.display_name) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')"
 		arguments := []interface{}{pattern, pattern, pattern, pattern, pattern, pattern}

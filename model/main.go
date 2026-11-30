@@ -502,6 +502,9 @@ func migrateDB() error {
 	if err := migrateTopUpSources(); err != nil {
 		return err
 	}
+	if err := removePostgresRedundantIndexes(DB); err != nil {
+		common.SysLog("optional PostgreSQL index cleanup skipped: " + err.Error())
+	}
 	if common.UsingMainDatabase(common.DatabaseTypeSQLite) {
 		if err := ensureLotteryTableSQLite(); err != nil {
 			return err
@@ -623,6 +626,9 @@ func migrateDBFast() error {
 	}
 	if err := migrateTopUpSources(); err != nil {
 		return err
+	}
+	if err := removePostgresRedundantIndexes(DB); err != nil {
+		common.SysLog("optional PostgreSQL index cleanup skipped: " + err.Error())
 	}
 	if common.UsingMainDatabase(common.DatabaseTypeSQLite) {
 		if err := ensureLotteryTableSQLite(); err != nil {

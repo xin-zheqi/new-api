@@ -39,6 +39,7 @@ skills-lock.json
 
 # Local-only live probes and scratch test workspaces.
 .local-tests/
+/artifacts/
 # Local backup credentials and Python bytecode; never commit recovery secrets.
 /secrets/
 __pycache__/

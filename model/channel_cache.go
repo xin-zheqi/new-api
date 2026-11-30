@@ -42,14 +42,10 @@ func InitChannelCache() {
 			}
 		}
 	}
-	var abilities []*Ability
-	DB.Find(&abilities)
-	groups := make(map[string]bool)
-	for _, ability := range abilities {
-		groups[ability.Group] = true
-	}
+	var groups []string
+	DB.Model(&Ability{}).Distinct().Pluck("group", &groups)
 	newGroup2model2channels := make(map[string]map[string][]int)
-	for group := range groups {
+	for _, group := range groups {
 		newGroup2model2channels[group] = make(map[string][]int)
 	}
 	for _, channel := range channels {

@@ -708,7 +708,7 @@ func ListAdminTickets(filter TicketAdminFilter, offset, limit int) ([]Ticket, in
 		keyword = normalizedKeyword
 	}
 	buildQuery := func() *gorm.DB {
-		query := DB.Model(&Ticket{}).Joins("LEFT JOIN users u ON u.id = tickets.user_id")
+		query := DB.Model(&Ticket{})
 		if status != "" {
 			query = query.Where("tickets.status = ?", status)
 		}
@@ -716,6 +716,7 @@ func ListAdminTickets(filter TicketAdminFilter, offset, limit int) ([]Ticket, in
 			query = query.Where("tickets.user_id = ?", filter.UserId)
 		}
 		if keyword != "" {
+			query = query.Joins("LEFT JOIN users u ON u.id = tickets.user_id")
 			pattern := escapeTicketLike(keyword)
 			conditions := "(LOWER(tickets.title) LIKE ? ESCAPE '!' OR LOWER(u.username) LIKE ? ESCAPE '!' OR LOWER(u.display_name) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')"
 			args := []interface{}{pattern, pattern, pattern, pattern}

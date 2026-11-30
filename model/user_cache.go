@@ -123,8 +123,12 @@ func GetUserCache(userId int) (*UserBase, error) {
 	// Redis misses and read failures both fall back to the shared database. A
 	// version fence newer than the database is the one exception: allowing that
 	// snapshot would re-authorize a user while a restrictive update is pending.
-	user, err := GetUserById(userId, false)
-	if err != nil {
+	if userId == 0 {
+		return nil, errors.New("id 为空！")
+	}
+	var user User
+	if err := DB.Select("id", "group", "quota", "status", "username", "setting", "email", "role", "auth_version").
+		First(&user, "id = ?", userId).Error; err != nil {
 		return nil, err
 	}
 	if common.RedisEnabled {
@@ -132,7 +136,7 @@ func GetUserCache(userId int) (*UserBase, error) {
 		if floorErr == nil && floor > user.AuthVersion {
 			return nil, ErrUserAuthCachePending
 		}
-		if err := populateUserCache(*user); err != nil {
+		if err := populateUserCache(user); err != nil {
 			if errors.Is(err, ErrUserAuthCachePending) {
 				return nil, err
 			}

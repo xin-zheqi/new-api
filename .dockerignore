@@ -30,4 +30,6 @@ data
 _tmpdb
 .local-tests
 secrets
+/artifacts/
+/new-api
 !THIRD-PARTY-LICENSES.md

@@ -153,6 +153,17 @@ func ListTaskPlugins(c *gin.Context) {
 			activeRows[plugin.Key] = plugin
 		}
 	}
+	customKeys := make([]string, 0, len(keys))
+	for key := range keys {
+		if _, hasFactory := factory[key]; !hasFactory {
+			customKeys = append(customKeys, key)
+		}
+	}
+	usage, err := model.GetTaskPluginUsageCounts(customKeys)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 
 	runtimeErrors := jsplugin.DefaultRegistry.RoutingErrors()
 	taskPluginSyncState.Lock()
@@ -215,13 +226,8 @@ func ListTaskPlugins(c *gin.Context) {
 			}
 		}
 		if !hasFactory {
-			channels, inFlight, usageErr := model.GetTaskPluginUsage(key)
-			if usageErr != nil {
-				common.ApiError(c, usageErr)
-				return
-			}
-			item.ChannelCount = len(channels)
-			item.InFlightCount = inFlight
+			item.ChannelCount = usage[key].ChannelCount
+			item.InFlightCount = usage[key].InFlightCount
 		}
 		items = append(items, item)
 	}
@@ -410,20 +416,13 @@ func ActivateTaskPlugin(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
-	versions, err := model.ListTaskPluginVersions(c.Param("key"))
-	if err != nil {
-		common.ApiError(c, err)
+	target, err := model.GetTaskPluginVersion(c.Param("key"), request.Version)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		common.ApiErrorMsg(c, "plugin version not found")
 		return
 	}
-	var target *model.TaskPlugin
-	for i := range versions {
-		if versions[i].Version == request.Version {
-			target = &versions[i]
-			break
-		}
-	}
-	if target == nil {
-		common.ApiErrorMsg(c, "plugin version not found")
+	if err != nil {
+		common.ApiError(c, err)
 		return
 	}
 	if _, err = jsplugin.NewRegistry().Register(string(target.Source), jsplugin.Options{Key: target.Key, Version: target.Version}); err != nil {

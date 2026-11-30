@@ -38,13 +38,7 @@ type CustomOAuthProviderResponse struct {
 	AccessDeniedMessage   string `json:"access_denied_message"`
 }
 
-type UserOAuthBindingResponse struct {
-	ProviderId     int    `json:"provider_id"`
-	ProviderName   string `json:"provider_name"`
-	ProviderSlug   string `json:"provider_slug"`
-	ProviderIcon   string `json:"provider_icon"`
-	ProviderUserId string `json:"provider_user_id"`
-}
+type UserOAuthBindingResponse = model.UserOAuthBindingSummary
 
 func toCustomOAuthProviderResponse(p *model.CustomOAuthProvider) *CustomOAuthProviderResponse {
 	return &CustomOAuthProviderResponse{
@@ -442,27 +436,7 @@ func DeleteCustomOAuthProvider(c *gin.Context) {
 }
 
 func buildUserOAuthBindingsResponse(userId int) ([]UserOAuthBindingResponse, error) {
-	bindings, err := model.GetUserOAuthBindingsByUserId(userId)
-	if err != nil {
-		return nil, err
-	}
-
-	response := make([]UserOAuthBindingResponse, 0, len(bindings))
-	for _, binding := range bindings {
-		provider, err := model.GetCustomOAuthProviderById(binding.ProviderId)
-		if err != nil {
-			continue
-		}
-		response = append(response, UserOAuthBindingResponse{
-			ProviderId:     binding.ProviderId,
-			ProviderName:   provider.Name,
-			ProviderSlug:   provider.Slug,
-			ProviderIcon:   provider.Icon,
-			ProviderUserId: binding.ProviderUserId,
-		})
-	}
-
-	return response, nil
+	return model.GetUserOAuthBindingSummaries(userId)
 }
 
 // GetUserOAuthBindings returns all OAuth bindings for the current user

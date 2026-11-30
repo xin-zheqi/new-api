@@ -20,10 +20,23 @@ func (UserOAuthBinding) TableName() string {
 	return "user_oauth_bindings"
 }
 
-// GetUserOAuthBindingsByUserId returns all OAuth bindings for a user
-func GetUserOAuthBindingsByUserId(userId int) ([]*UserOAuthBinding, error) {
-	var bindings []*UserOAuthBinding
-	err := DB.Where("user_id = ?", userId).Find(&bindings).Error
+type UserOAuthBindingSummary struct {
+	ProviderId     int    `json:"provider_id"`
+	ProviderName   string `json:"provider_name"`
+	ProviderSlug   string `json:"provider_slug"`
+	ProviderIcon   string `json:"provider_icon"`
+	ProviderUserId string `json:"provider_user_id"`
+}
+
+// GetUserOAuthBindingSummaries reads only the fields shown in account settings.
+// The inner join omits orphan bindings; disabled providers remain visible so
+// users can still inspect and remove an existing binding.
+func GetUserOAuthBindingSummaries(userId int) ([]UserOAuthBindingSummary, error) {
+	bindings := make([]UserOAuthBindingSummary, 0)
+	err := DB.Table("user_oauth_bindings AS b").
+		Select("b.provider_id, p.name AS provider_name, p.slug AS provider_slug, p.icon AS provider_icon, b.provider_user_id").
+		Joins("JOIN custom_oauth_providers AS p ON p.id = b.provider_id").
+		Where("b.user_id = ?", userId).Order("b.id ASC").Scan(&bindings).Error
 	return bindings, err
 }
 

@@ -89,7 +89,8 @@ func TryReserveTokenPeriodQuota(id int, key string, period string, quota int) (b
 	reserved := false
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var token Token
-		if err := lockForUpdate(tx).Where("id = ?", id).First(&token).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "quota_period", "quota_period_limit", "quota_period_used", "quota_period_start").
+			Where("id = ?", id).First(&token).Error; err != nil {
 			return err
 		}
 		if token.QuotaPeriod != period || token.QuotaPeriodLimit <= 0 {
@@ -145,7 +146,8 @@ func AdjustTokenPeriodQuota(id int, key string, period string, delta int) error 
 	exceeded := false
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var token Token
-		if err := lockForUpdate(tx).Where("id = ?", id).First(&token).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "quota_period", "quota_period_limit", "quota_period_used", "quota_period_start").
+			Where("id = ?", id).First(&token).Error; err != nil {
 			return err
 		}
 		if token.QuotaPeriod != period || token.QuotaPeriodLimit <= 0 {

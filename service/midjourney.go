@@ -116,16 +116,15 @@ func RefundMidjourneyQuota(ctx context.Context, task *model.Midjourney, reason s
 	}
 
 	if task.TokenId > 0 {
-		tokenKey := resolveTokenKey(ctx, task.TokenId, task.MjId)
-		if tokenKey != "" {
-			token, tokenErr := model.GetTokenById(task.TokenId)
+		token, tokenErr := model.GetTokenById(task.TokenId)
+		if tokenErr != nil {
+			logger.LogWarn(ctx, fmt.Sprintf("获取令牌 key 失败 (tokenId=%d, task=%s): %s", task.TokenId, task.MjId, tokenErr.Error()))
+		} else if token.Key != "" {
 			var err error
-			if tokenErr != nil {
-				err = tokenErr
-			} else if token.HasQuotaPeriod() {
-				err = model.AdjustTokenPeriodQuota(task.TokenId, tokenKey, token.QuotaPeriod, -quota)
+			if token.HasQuotaPeriod() {
+				err = model.AdjustTokenPeriodQuota(task.TokenId, token.Key, token.QuotaPeriod, -quota)
 			} else {
-				err = model.IncreaseTokenQuota(task.TokenId, tokenKey, quota)
+				err = model.IncreaseTokenQuota(task.TokenId, token.Key, quota)
 			}
 			if err != nil {
 				logger.LogWarn(ctx, fmt.Sprintf("退还 Midjourney 令牌额度失败 task %s: %s", task.MjId, err.Error()))

@@ -34,7 +34,8 @@ func (LongText) GormDBDataType(db *gorm.DB, _ *schema.Field) string {
 
 func GetTaskPluginUsage(key string) ([]TaskPluginChannelRef, int64, error) {
 	var channels []Channel
-	if err := DB.Where("type = ? AND status = ?", constant.ChannelTypeTaskPlugin, common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
+	if err := DB.Select("id", "name", "setting").
+		Where("type = ? AND status = ?", constant.ChannelTypeTaskPlugin, common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
 		return nil, 0, err
 	}
 	refs := make([]TaskPluginChannelRef, 0)
@@ -48,17 +49,61 @@ func GetTaskPluginUsage(key string) ([]TaskPluginChannelRef, int64, error) {
 	return refs, inFlight, err
 }
 
+type TaskPluginUsageCounts struct {
+	ChannelCount  int
+	InFlightCount int64
+}
+
+// GetTaskPluginUsageCounts scans channel settings once for the whole overview.
+// Credentials and channel configuration are not needed for these counts.
+func GetTaskPluginUsageCounts(keys []string) (map[string]TaskPluginUsageCounts, error) {
+	usage := make(map[string]TaskPluginUsageCounts, len(keys))
+	if len(keys) == 0 {
+		return usage, nil
+	}
+	for _, key := range keys {
+		usage[key] = TaskPluginUsageCounts{}
+	}
+	var channels []Channel
+	if err := DB.Select("id", "setting").
+		Where("type = ? AND status = ?", constant.ChannelTypeTaskPlugin, common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
+		return nil, err
+	}
+	for _, channel := range channels {
+		key := channel.GetSetting().TaskPluginKey
+		if counts, ok := usage[key]; ok {
+			counts.ChannelCount++
+			usage[key] = counts
+		}
+	}
+	var inFlight []struct {
+		Platform string
+		Count    int64
+	}
+	if err := DB.Model(&Task{}).Select("platform, COUNT(*) AS count").
+		Where("platform IN ? AND status NOT IN ?", keys, []TaskStatus{TaskStatusSuccess, TaskStatusFailure}).
+		Group("platform").Scan(&inFlight).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range inFlight {
+		counts := usage[row.Platform]
+		counts.InFlightCount = row.Count
+		usage[row.Platform] = counts
+	}
+	return usage, nil
+}
+
 type TaskPlugin struct {
-	Id         int64  `json:"id"`
-	Key        string `json:"key" gorm:"size:128;not null;uniqueIndex:uk_task_plugin_key_version,priority:1"`
-	APIVersion int    `json:"api_version" gorm:"not null"`
-	Version    string `json:"version" gorm:"size:64;not null;uniqueIndex:uk_task_plugin_key_version,priority:2"`
+	Id         int64    `json:"id"`
+	Key        string   `json:"key" gorm:"size:128;not null;uniqueIndex:uk_task_plugin_key_version,priority:1"`
+	APIVersion int      `json:"api_version" gorm:"not null"`
+	Version    string   `json:"version" gorm:"size:64;not null;uniqueIndex:uk_task_plugin_key_version,priority:2"`
 	Source     LongText `json:"source" gorm:"not null"`
-	SourceHash string `json:"source_hash" gorm:"size:64;not null"`
-	Enabled    bool   `json:"enabled" gorm:"not null"`
-	Active     bool   `json:"active" gorm:"not null;index"`
-	CreatedAt  int64  `json:"created_at" gorm:"not null"`
-	Remark     string `json:"remark" gorm:"type:text"`
+	SourceHash string   `json:"source_hash" gorm:"size:64;not null"`
+	Enabled    bool     `json:"enabled" gorm:"not null"`
+	Active     bool     `json:"active" gorm:"not null;index"`
+	CreatedAt  int64    `json:"created_at" gorm:"not null"`
+	Remark     string   `json:"remark" gorm:"type:text"`
 }
 
 func SaveTaskPlugin(plugin *TaskPlugin) error {
@@ -96,9 +141,12 @@ func ListTaskPluginVersions(key string) ([]TaskPlugin, error) {
 	return plugins, err
 }
 
+// ListTaskPlugins keeps historical keys visible without transferring
+// every historical JavaScript payload. Only active versions are compiled for
+// the administrator overview; the version detail API still loads full source.
 func ListTaskPlugins() ([]TaskPlugin, error) {
 	var plugins []TaskPlugin
-	err := DB.
+	err := DB.Select("id, "+commonKeyCol+", api_version, version, source_hash, enabled, active, created_at, remark, CASE WHEN active = ? THEN source ELSE '' END AS source", true).
 		Order(clause.OrderByColumn{Column: clause.Column{Name: "key"}}).
 		Order(clause.OrderByColumn{Column: clause.Column{Name: "created_at"}, Desc: true}).
 		Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Desc: true}).

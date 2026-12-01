@@ -254,6 +254,7 @@ const EditChannelModal = (props) => {
     claude_beta_query: false,
     claude_code_mimic: false,
     auto_test_enabled: true,
+    rpm_limit: 0,
     upstream_model_update_check_enabled: false,
     upstream_model_update_auto_sync_enabled: false,
     upstream_model_update_last_check_time: 0,
@@ -1003,6 +1004,7 @@ const EditChannelModal = (props) => {
           data.claude_beta_query = parsedSettings.claude_beta_query || false;
           data.claude_code_mimic = parsedSettings.claude_code_mimic === true;
           data.auto_test_enabled = parsedSettings.auto_test_enabled !== false;
+          data.rpm_limit = parsedSettings.rpm_limit ?? 0;
           data.upstream_model_update_check_enabled =
             parsedSettings.upstream_model_update_check_enabled === true;
           data.upstream_model_update_auto_sync_enabled =
@@ -1037,6 +1039,7 @@ const EditChannelModal = (props) => {
           data.claude_beta_query = false;
           data.claude_code_mimic = false;
           data.auto_test_enabled = true;
+          data.rpm_limit = 0;
           data.upstream_model_update_check_enabled = false;
           data.upstream_model_update_auto_sync_enabled = false;
           data.upstream_model_update_last_check_time = 0;
@@ -1059,6 +1062,7 @@ const EditChannelModal = (props) => {
         data.claude_beta_query = false;
         data.claude_code_mimic = false;
         data.auto_test_enabled = true;
+        data.rpm_limit = 0;
         data.upstream_model_update_check_enabled = false;
         data.upstream_model_update_auto_sync_enabled = false;
         data.upstream_model_update_last_check_time = 0;
@@ -1137,6 +1141,7 @@ const EditChannelModal = (props) => {
         (data.tag && data.tag.trim()) ||
         (data.remark && data.remark.trim()) ||
         (data.priority && data.priority !== 0) ||
+        data.rpm_limit ||
         (data.weight && data.weight !== 0) ||
         (data.proxy && data.proxy.trim()) ||
         (data.first_response_timeout_seconds &&
@@ -1663,6 +1668,13 @@ const EditChannelModal = (props) => {
   const submit = async () => {
     const formValues = formApiRef.current ? formApiRef.current.getValues() : {};
     let localInputs = { ...formValues };
+    const rpmLimit = localInputs.rpm_limit ?? 0;
+    if (!Number.isInteger(rpmLimit) || rpmLimit < 0 || rpmLimit > 100000) {
+      showError(
+        t('Channel RPM limit must be an integer between 0 and 100000.'),
+      );
+      return;
+    }
     localInputs.param_override = inputs.param_override;
     let reasoningEffortMapping;
     let channelSchedule;
@@ -1974,6 +1986,12 @@ const EditChannelModal = (props) => {
     delete settings.strip_codex_image_tool;
 
     settings.auto_test_enabled = localInputs.auto_test_enabled !== false;
+    // Zero removes only the RPM rule and preserves other channel settings.
+    if (rpmLimit > 0) {
+      settings.rpm_limit = rpmLimit;
+    } else {
+      delete settings.rpm_limit;
+    }
 
     settings.upstream_model_update_check_enabled =
       localInputs.upstream_model_update_check_enabled === true;
@@ -2031,6 +2049,7 @@ const EditChannelModal = (props) => {
     delete localInputs.allow_speed;
     delete localInputs.claude_beta_query;
     delete localInputs.auto_test_enabled;
+    delete localInputs.rpm_limit;
     delete localInputs.upstream_model_update_check_enabled;
     delete localInputs.upstream_model_update_auto_sync_enabled;
     delete localInputs.upstream_model_update_last_check_time;
@@ -2753,6 +2772,22 @@ const EditChannelModal = (props) => {
                     onPeriodsChange={(value) =>
                       handleInputChange('channel_schedule_periods', value)
                     }
+                  />
+
+                  <Form.InputNumber
+                    field='rpm_limit'
+                    label={t('Channel RPM limit')}
+                    min={0}
+                    max={100000}
+                    step={1}
+                    disabled={!canEditSensitive}
+                    onNumberChange={(value) =>
+                      handleChannelOtherSettingsChange('rpm_limit', value ?? 0)
+                    }
+                    extraText={t(
+                      '0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.',
+                    )}
+                    style={{ width: '100%' }}
                   />
 
                   <div className='mt-4 mb-2 text-sm font-medium text-gray-700'>

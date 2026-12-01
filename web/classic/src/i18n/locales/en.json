@@ -4735,6 +4735,10 @@
     "You have reached this month's invoice application limit.": "You have reached this month's invoice application limit.",
     "Your key is used only for this request and is not stored by the page.": "Your key is used only for this request and is not stored by the page.",
     "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.": "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.",
-    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network."
+    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.",
+    "Channel RPM limit": "Channel RPM limit",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "Channel RPM limit must be an integer between 0 and 100000.",
+    "RPM limit reached": "RPM limit reached"
   }
 }

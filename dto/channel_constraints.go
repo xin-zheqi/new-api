@@ -39,6 +39,7 @@ const (
 	FilterRequestPath        ChannelFilterKind = "request_path"
 	FilterTaskPluginIdentity ChannelFilterKind = "task_plugin_identity"
 	FilterResponsesWebSocket ChannelFilterKind = "responses_websocket"
+	FilterChannelRPMBlocked  ChannelFilterKind = "channel_rpm_blocked"
 )
 
 type ChannelFilter struct {
@@ -46,6 +47,7 @@ type ChannelFilter struct {
 	RequestPath            string
 	TaskPluginKey          string
 	TaskPluginChannelTypes []int
+	ChannelIDs             []int
 }
 
 type ChannelConstraints struct {

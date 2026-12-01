@@ -210,10 +210,19 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		decision := service.DecideRelayRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry())
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
-		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
+		if service.IsChannelRPMExceeded(newAPIError) {
+			service.ExcludeChannelRPMForRequest(c, channel.Id)
+		} else if !service.IsChannelRPMUnavailable(newAPIError) {
+			processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
+		}
 
 		if decision.Action != "retry" {
 			break
+		}
+		if service.IsChannelRPMExceeded(newAPIError) {
+			// This is candidate routing, not an upstream retry. Keep the
+			// ordinary retry budget unchanged while advancing the filter.
+			retryParam.RetryAfterRPMRejection()
 		}
 	}
 
@@ -222,7 +231,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		retryLogStr := fmt.Sprintf("重试：%s", strings.Trim(strings.Join(strings.Fields(fmt.Sprint(useChannel)), "->"), "[]"))
 		logger.LogInfo(c, retryLogStr)
 	}
-	if newAPIError != nil && newAPIError.GetErrorCode() != types.ErrorCode("context_length_exceeded") {
+	if newAPIError != nil && newAPIError.GetErrorCode() != types.ErrorCode("context_length_exceeded") && !service.IsChannelRPMExceeded(newAPIError) && !service.IsChannelRPMUnavailable(newAPIError) {
 		gopool.Go(func() {
 			perfmetrics.RecordRelaySample(relayInfo, false, 0)
 		})
@@ -304,6 +313,11 @@ var upgrader = websocket.Upgrader{
 
 func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam) (*model.Channel, *types.NewAPIError) {
 	if info.ChannelMeta == nil {
+		// Legacy fixed-channel flows cannot select another candidate. Do not
+		// revisit the same full channel when RPM skips keep the retry budget.
+		if service.IsChannelRPMExceeded(info.LastError) {
+			return nil, info.LastError
+		}
 		autoBan := c.GetBool("auto_ban")
 		autoBanInt := 1
 		if !autoBan {
@@ -323,6 +337,9 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		return nil, types.NewError(fmt.Errorf("获取分组 %s 下模型 %s 的可用渠道失败（retry）: %s", selectGroup, info.OriginModelName, err.Error()), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
 	if channel == nil {
+		if service.IsChannelRPMExceeded(info.LastError) {
+			return nil, info.LastError
+		}
 		return nil, types.NewError(fmt.Errorf("分组 %s 下模型 %s 的可用渠道不存在（retry）", selectGroup, info.OriginModelName), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
 
@@ -383,6 +400,9 @@ func shouldDisableChannelForRelayError(c *gin.Context, err *types.NewAPIError) b
 }
 
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+	if err == nil || service.IsChannelRPMExceeded(err) || service.IsChannelRPMUnavailable(err) {
+		return
+	}
 	logger.LogError(c, fmt.Sprintf("channel error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, common.LocalLogPreview(err.Error())))
 	// 不要使用context获取渠道信息，异步处理时可能会出现渠道信息不一致的情况
 	// do not use context to get channel info, there may be inconsistent channel info when processing asynchronously
@@ -490,6 +510,17 @@ func RelayMidjourney(c *gin.Context) {
 	log.Println(mjErr)
 	if mjErr != nil {
 		policy.Successful = false
+		if service.IsChannelRPMExceeded(relayInfo.LastError) || service.IsChannelRPMUnavailable(relayInfo.LastError) {
+			// Local admission results retain their status and routing outcome;
+			// they are not Midjourney upstream failures.
+			service.RecordRequestPolicyTermination(c, relayInfo.LastError)
+			c.JSON(relayInfo.LastError.StatusCode, gin.H{
+				"description": relayInfo.LastError.MaskSensitiveError(),
+				"type":        types.ErrorTypeNewAPIError,
+				"code":        mjErr.Code,
+			})
+			return
+		}
 		statusCode := http.StatusBadRequest
 		if mjErr.Code == 30 {
 			mjErr.Result = "当前分组负载已饱和，请稍后再试，或升级账户以提升服务质量。"
@@ -682,8 +713,10 @@ func executeTaskSubmissionWith(
 			var channelErr *types.NewAPIError
 			channel, channelErr = getChannel(c, relayInfo, retryParam)
 			if channelErr != nil {
-				logger.LogError(c, channelErr.Error())
-				taskErr = service.TaskErrorWrapperLocal(channelErr.Err, "get_channel_failed", channelErr.StatusCode)
+				if !service.IsChannelRPMExceeded(channelErr) {
+					logger.LogError(c, channelErr.Error())
+					taskErr = service.TaskErrorWrapperLocal(channelErr.Err, "get_channel_failed", channelErr.StatusCode)
+				}
 				break
 			}
 		}
@@ -722,8 +755,13 @@ func executeTaskSubmissionWith(
 		taskAPIError := taskSubmissionAPIError(taskErr)
 		relayInfo.LastError = taskAPIError
 		decision := decideTaskRetry(c, taskErr, common.RetryTimes-retryParam.GetRetry())
+		if service.IsChannelRPMExceeded(taskAPIError) && relayInfo.LockedChannel != nil {
+			decision = service.PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}
+		}
 		service.RecordPolicyFailure(c, channel.Id, taskAPIError, decision)
-		if !taskErr.LocalError {
+		if service.IsChannelRPMExceeded(taskAPIError) {
+			service.ExcludeChannelRPMForRequest(c, channel.Id)
+		} else if !taskErr.LocalError && !service.IsChannelRPMUnavailable(taskAPIError) {
 			processChannelError(c,
 				*types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey,
 					common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()),
@@ -735,6 +773,10 @@ func executeTaskSubmissionWith(
 		diagnostics.attemptFailed(retryParam.GetRetry()+1, channel, taskErr, willRetry)
 		if !willRetry {
 			break
+		}
+		if service.IsChannelRPMExceeded(taskAPIError) {
+			// A full channel is skipped without consuming an upstream retry.
+			retryParam.RetryAfterRPMRejection()
 		}
 	}
 
@@ -923,6 +965,10 @@ func shouldRetryTaskRelay(c *gin.Context, channelId int, taskErr *taskdto.TaskEr
 	if taskErr == nil {
 		return false
 	}
+	apiErr := taskSubmissionAPIError(taskErr)
+	if service.IsChannelRPMExceeded(apiErr) || service.IsChannelRPMUnavailable(apiErr) {
+		return service.DecideRelayRetry(c, apiErr, retryTimes).Action == "retry"
+	}
 	if clientCanceledRelay(c) || errors.Is(taskErr.Error, context.Canceled) {
 		return false
 	}
@@ -956,6 +1002,12 @@ func shouldRetryTaskRelay(c *gin.Context, channelId int, taskErr *taskdto.TaskEr
 // taskSubmissionAPIError adapts a task error for the shared relay error paths.
 // TaskError.Error is nil for many local rejections, so fall back to the message.
 func taskSubmissionAPIError(taskErr *taskdto.TaskError) *types.NewAPIError {
+	// Transport errors can carry a local scheduling result through TaskError.
+	// Preserve its code/status/options instead of reclassifying it as 500.
+	var apiErr *types.NewAPIError
+	if errors.As(taskErr.Error, &apiErr) && (service.IsChannelRPMExceeded(apiErr) || service.IsChannelRPMUnavailable(apiErr)) {
+		return apiErr
+	}
 	err := taskErr.Error
 	if err == nil {
 		err = errors.New(taskErr.Message)
@@ -971,6 +1023,10 @@ func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int)
 	}
 	if clientCanceledRelay(c) || errors.Is(taskErr.Error, context.Canceled) {
 		return service.PolicyDecision{Action: "stop", Reason: "client_canceled", Source: "system"}
+	}
+	apiErr := taskSubmissionAPIError(taskErr)
+	if service.IsChannelRPMExceeded(apiErr) || service.IsChannelRPMUnavailable(apiErr) {
+		return service.DecideRelayRetry(c, apiErr, retryTimes)
 	}
 	if taskErr.LocalError {
 		return service.PolicyDecision{Action: "stop", Reason: "local_rejection", Source: "system"}

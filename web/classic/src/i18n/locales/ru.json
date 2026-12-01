@@ -4603,6 +4603,10 @@
     "You have reached this month's invoice application limit.": "Достигнут месячный лимит заявок на счет.",
     "Your key is used only for this request and is not stored by the page.": "Ключ используется только для этого запроса и не сохраняется на странице.",
     "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.": "Ваши правила и сведения о совпадениях доступны только вашему аккаунту и шифруются при хранении. Мы приложим все усилия для защиты ваших данных. Не отправляйте секреты в сеть.",
-    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Правила и результаты доступны только вашему аккаунту и зашифрованы при хранении. Сервер всё равно получает запрос; операторы и резервные копии не изолированы. Не отправляйте секреты в сеть."
+    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Правила и результаты доступны только вашему аккаунту и зашифрованы при хранении. Сервер всё равно получает запрос; операторы и резервные копии не изолированы. Не отправляйте секреты в сеть.",
+    "Channel RPM limit": "Лимит RPM канала",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 — без ограничений. Учитываются попытки запросов к провайдеру со всех узлов за скользящее окно 60 секунд. Требуется Redis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "Лимит RPM канала должен быть целым числом от 0 до 100000.",
+    "RPM limit reached": "Лимит RPM достигнут"
   }
 }

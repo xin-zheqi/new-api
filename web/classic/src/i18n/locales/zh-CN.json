@@ -4720,6 +4720,10 @@
     "You have reached this month's invoice application limit.": "您本月的开票申请次数已达上限。",
     "Your key is used only for this request and is not stored by the page.": "你的 Key 仅用于本次查询，页面不会保存。",
     "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.": "您的规则和命中详情仅对您的账号开放，并会加密保存。我们会尽全力保护您的数据安全。请勿将敏感信息上传网络。",
-    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "规则和命中详情仅对你自己的账号开放，并加密保存。服务端仍会收到请求，这不代表能隔离服务器运维人员或备份。请勿将敏感信息上传网络。"
+    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "规则和命中详情仅对你自己的账号开放，并加密保存。服务端仍会收到请求，这不代表能隔离服务器运维人员或备份。请勿将敏感信息上传网络。",
+    "Channel RPM limit": "渠道 RPM 限制",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 表示不限。按滚动 60 秒窗口统计所有节点的上游请求次数，需要 Redis。",
+    "Channel RPM limit must be an integer between 0 and 100000.": "渠道 RPM 限制必须为 0 到 100000 之间的整数。",
+    "RPM limit reached": "RPM 已满"
   }
 }

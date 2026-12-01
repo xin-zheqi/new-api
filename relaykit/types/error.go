@@ -60,6 +60,8 @@ const (
 	ErrorCodeChannelInvalidKey            ErrorCode = "channel:invalid_key"
 	ErrorCodeChannelResponseTimeExceeded  ErrorCode = "channel:response_time_exceeded"
 	ErrorCodeChannelFirstResponseTimeout  ErrorCode = "channel:first_response_timeout"
+	ErrorCodeChannelRPMExceeded           ErrorCode = "channel:rpm_exceeded"
+	ErrorCodeChannelRPMUnavailable        ErrorCode = "channel:rpm_unavailable"
 
 	// client request error
 	ErrorCodeReadRequestBodyFailed ErrorCode = "read_request_body_failed"

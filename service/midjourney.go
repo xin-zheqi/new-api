@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting"
 
 	"github.com/gin-gonic/gin"
@@ -295,6 +296,15 @@ func ConvertSimpleChangeParams(content string) *dto.MidjourneyRequest {
 // HTTP 200 responses. Submissions are single-attempt: an ambiguous transport
 // failure must never create a duplicate task on another channel.
 func RecordMidjourneyPolicyResponse(c *gin.Context, response *dto.MidjourneyResponseWithStatusCode, requestErr error) bool {
+	var admissionErr *types.NewAPIError
+	if errors.As(requestErr, &admissionErr) && (IsChannelRPMExceeded(admissionErr) || IsChannelRPMUnavailable(admissionErr)) {
+		decision := PolicyDecision{Action: "stop", Reason: "channel_rpm_exhausted", Source: "routing"}
+		if IsChannelRPMUnavailable(admissionErr) {
+			decision = PolicyDecision{Action: "stop", Reason: "rpm_limiter_unavailable", Source: "system"}
+		}
+		RecordPolicyFailure(c, c.GetInt("channel_id"), admissionErr, decision)
+		return false
+	}
 	if response == nil {
 		response = MidjourneyErrorWithStatusCodeWrapper(constant.MjErrorUnknown, "empty_response", http.StatusBadGateway)
 	}
@@ -316,7 +326,9 @@ func RecordMidjourneyPolicyResponse(c *gin.Context, response *dto.MidjourneyResp
 	return false
 }
 
-func DoMidjourneyHttpRequest(c *gin.Context, timeout time.Duration, fullRequestURL string) (*dto.MidjourneyResponseWithStatusCode, []byte, error) {
+// DoMidjourneyHttpRequest admits a generation immediately before sending it.
+// Auxiliary upload and image-seed callers pass zero to skip generation RPM.
+func DoMidjourneyHttpRequest(c *gin.Context, timeout time.Duration, fullRequestURL string, rpmLimit int) (*dto.MidjourneyResponseWithStatusCode, []byte, error) {
 	var nullBytes []byte
 	//var requestBody io.Reader
 	//requestBody = c.Request.Body
@@ -365,6 +377,9 @@ func DoMidjourneyHttpRequest(c *gin.Context, timeout time.Duration, fullRequestU
 		req.Header.Set("mj-api-secret", auth)
 	}
 	defer cancel()
+	if admissionErr := AcquireChannelRPM(c.Request.Context(), c.GetInt("channel_id"), rpmLimit); admissionErr != nil {
+		return MidjourneyErrorWithStatusCodeWrapper(constant.MjRequestError, admissionErr.Error(), admissionErr.StatusCode), nullBytes, admissionErr
+	}
 	resp, err := GetHttpClient().Do(req)
 	if err != nil {
 		common.SysLog("do request failed: " + err.Error())

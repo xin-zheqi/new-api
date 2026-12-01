@@ -85,6 +85,12 @@ func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
 	}
 
+	var upstreamClient bedrockruntime.HTTPClient = httpClient
+	if info.ChannelOtherSettings.RPMLimit != 0 {
+		// Count SDK retries at the HTTP boundary too: a retry can reach the
+		// provider even though the relay invokes the SDK operation only once.
+		upstreamClient = &channelRPMHTTPClient{client: httpClient, channelID: info.ChannelId, limit: info.ChannelOtherSettings.RPMLimit}
+	}
 	awsSecret := strings.Split(info.ApiKey, "|")
 	var client *bedrockruntime.Client
 	switch len(awsSecret) {
@@ -94,7 +100,7 @@ func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.
 		client = bedrockruntime.New(bedrockruntime.Options{
 			Region:                  region,
 			BearerAuthTokenProvider: bearer.StaticTokenProvider{Token: bearer.Token{Value: apiKey}},
-			HTTPClient:              httpClient,
+			HTTPClient:              upstreamClient,
 		})
 	case 3:
 		ak := awsSecret[0]
@@ -103,7 +109,7 @@ func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.
 		client = bedrockruntime.New(bedrockruntime.Options{
 			Region:      region,
 			Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(ak, sk, "")),
-			HTTPClient:  httpClient,
+			HTTPClient:  upstreamClient,
 		})
 	default:
 		return nil, errors.New("invalid aws secret key")
@@ -111,6 +117,29 @@ func newAwsClient(c *gin.Context, info *relaycommon.RelayInfo) (*bedrockruntime.
 
 	return client, nil
 }
+
+type channelRPMHTTPClient struct {
+	client    *http.Client
+	channelID int
+	limit     int
+}
+
+func (c *channelRPMHTTPClient) Do(req *http.Request) (*http.Response, error) {
+	if apiErr := service.AcquireChannelRPM(req.Context(), c.channelID, c.limit); apiErr != nil {
+		return nil, &channelRPMAdmissionError{NewAPIError: apiErr}
+	}
+	return c.client.Do(req)
+}
+
+// Smithy otherwise classifies any HTTP-client error as a retryable network
+// failure. A local admission rejection must return immediately to the relay,
+// which can select another channel without penalizing this one.
+type channelRPMAdmissionError struct {
+	*types.NewAPIError
+}
+
+func (e *channelRPMAdmissionError) Unwrap() error        { return e.NewAPIError }
+func (e *channelRPMAdmissionError) RetryableError() bool { return false }
 
 func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor, requestBody io.Reader) (any, error) {
 	awsCli, err := newAwsClient(c, info)

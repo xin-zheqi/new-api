@@ -62,6 +62,8 @@ import { useAuthStore } from '@/stores/auth-store'
 import { MODEL_FETCHABLE_TYPES } from '../constants'
 import {
   channelsQueryKeys,
+  handleDisableChannel,
+  handleEnableChannel,
   handleDeleteChannel,
   handleTestChannel,
   handleToggleChannelStatus,
@@ -89,6 +91,8 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const [isTogglingStatus, setIsTogglingStatus] = useState(false)
 
   const isEnabled = isChannelEnabled(channel)
+  const isRpmLimited = isEnabled && channel.rpm_limited === true
+  const willEnable = !isEnabled || isRpmLimited
   const isMultiKey = isMultiKeyChannel(channel)
   const canEditSensitive = hasPermission(
     currentUser,
@@ -149,7 +153,12 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
     e?.stopPropagation()
     setIsTogglingStatus(true)
     try {
-      await handleToggleChannelStatus(channel.id, channel.status, queryClient)
+      if (isRpmLimited) {
+        // RPM saturation never changes persistent status; enabling clears its window.
+        await handleEnableChannel(channel.id, queryClient)
+      } else {
+        await handleToggleChannelStatus(channel.id, channel.status, queryClient)
+      }
     } finally {
       setIsTogglingStatus(false)
     }
@@ -158,7 +167,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   let statusIcon = <Power className='size-4' />
   if (isTogglingStatus) {
     statusIcon = <Loader2 className='size-4 animate-spin' />
-  } else if (isEnabled) {
+  } else if (!willEnable) {
     statusIcon = <PowerOff className='size-4' />
   }
 
@@ -235,11 +244,11 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
               size='icon-sm'
               onClick={handleToggleStatus}
               disabled={isTogglingStatus}
-              aria-label={isEnabled ? t('Disable') : t('Enable')}
+              aria-label={willEnable ? t('Enable') : t('Disable')}
               className={
-                isEnabled
-                  ? 'text-destructive hover:text-destructive'
-                  : 'text-success hover:text-success'
+                willEnable
+                  ? 'text-success hover:text-success'
+                  : 'text-destructive hover:text-destructive'
               }
             />
           }
@@ -247,7 +256,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           {statusIcon}
         </TooltipTrigger>
         <TooltipContent>
-          {isEnabled ? t('Disable') : t('Enable')}
+          {willEnable ? t('Enable') : t('Disable')}
         </TooltipContent>
       </Tooltip>
 
@@ -264,6 +273,17 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           <span className='sr-only'>{t('Open menu')}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end' className='w-48'>
+          {isRpmLimited && (
+            <DropdownMenuItem
+              disabled={isTogglingStatus}
+              onClick={() => handleDisableChannel(channel.id, queryClient)}
+            >
+              {t('Disable')}
+              <DropdownMenuShortcut>
+                <PowerOff size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
           {layout === 'card' && (
             <DropdownMenuItem onClick={handleEdit}>
               {t('Edit')}

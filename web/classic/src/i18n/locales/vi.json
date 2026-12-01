@@ -5106,6 +5106,10 @@
     "You have reached this month's invoice application limit.": "Bạn đã đạt giới hạn yêu cầu hóa đơn trong tháng này.",
     "Your key is used only for this request and is not stored by the page.": "Key chỉ được dùng cho lần tra cứu này và không được lưu trên trang.",
     "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.": "Quy tắc và chi tiết phát hiện chỉ thuộc tài khoản của bạn và được mã hóa khi lưu trữ. Chúng tôi sẽ nỗ lực hết sức để bảo vệ an toàn dữ liệu của bạn. Không gửi thông tin bí mật lên mạng.",
-    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Quy tắc và kết quả chỉ hiển thị cho tài khoản của bạn, được mã hóa khi lưu. Máy chủ vẫn nhận yêu cầu; quản trị hạ tầng và bản sao lưu nằm ngoài phạm vi cách ly này. Không gửi bí mật lên mạng."
+    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Quy tắc và kết quả chỉ hiển thị cho tài khoản của bạn, được mã hóa khi lưu. Máy chủ vẫn nhận yêu cầu; quản trị hạ tầng và bản sao lưu nằm ngoài phạm vi cách ly này. Không gửi bí mật lên mạng.",
+    "Channel RPM limit": "Giới hạn RPM của kênh",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 là không giới hạn. Đếm các lần gửi yêu cầu đến nhà cung cấp từ mọi nút trong cửa sổ trượt 60 giây. Cần Redis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "Giới hạn RPM của kênh phải là số nguyên từ 0 đến 100000.",
+    "RPM limit reached": "Đã đạt giới hạn RPM"
   }
 }

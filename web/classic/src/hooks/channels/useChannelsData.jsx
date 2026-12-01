@@ -484,6 +484,7 @@ export const useChannelsData = () => {
       if (action !== 'delete') {
         if (action === 'enable' || action === 'disable') {
           record.status = data.status;
+          if (action === 'enable') record.rpm_limited = false;
         } else {
           record.status = channel.status;
         }

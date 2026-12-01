@@ -87,6 +87,40 @@ func sanitizeChannelForRead(channel *model.Channel, includeSensitiveConfig bool)
 	channel.OtherSettings = ""
 }
 
+// RPM is a transient routing observation, independent of manual/automatic
+// disable. Only the current page is inspected and unlimited channels skip Redis.
+func attachChannelRPMReadState(c *gin.Context, channels []*model.Channel) {
+	states, err := service.GetChannelRPMStates(c.Request.Context(), channels)
+	if err != nil {
+		common.SysError("failed to read channel RPM status: " + err.Error())
+		return
+	}
+	for _, channel := range channels {
+		if channel == nil {
+			continue
+		}
+		if state, ok := states[channel.Id]; ok {
+			channel.RPMLimited = common.GetPointer(state.Limited)
+		}
+	}
+}
+
+// An enable action resets only configured counters; with RPM disabled, neither
+// the normal request path nor channel operations need a Redis round trip.
+func resetChannelRPMOnEnable(ctx context.Context, query *gorm.DB) error {
+	var channels []model.Channel
+	if err := query.WithContext(ctx).Select("id", "settings").Find(&channels).Error; err != nil {
+		return err
+	}
+	limitedIDs := make([]int, 0, len(channels))
+	for _, channel := range channels {
+		if channel.GetOtherSettings().RPMLimit > 0 {
+			limitedIDs = append(limitedIDs, channel.Id)
+		}
+	}
+	return service.ResetChannelRPM(ctx, limitedIDs...)
+}
+
 func channelIDsFromChannels(channels []*model.Channel) []int {
 	ids := make([]int, 0, len(channels))
 	for _, channel := range channels {
@@ -260,6 +294,7 @@ func GetAllChannels(c *gin.Context) {
 		}
 	}
 
+	attachChannelRPMReadState(c, channelData)
 	includeSensitiveConfig := authz.Can(c.GetInt("id"), c.GetInt("role"), authz.ChannelSensitiveWrite)
 	for _, datum := range channelData {
 		sanitizeChannelForRead(datum, includeSensitiveConfig)
@@ -474,6 +509,7 @@ func SearchChannels(c *gin.Context) {
 
 	pagedData := channelData[startIdx:endIdx]
 
+	attachChannelRPMReadState(c, pagedData)
 	includeSensitiveConfig := authz.Can(c.GetInt("id"), c.GetInt("role"), authz.ChannelSensitiveWrite)
 	for _, datum := range pagedData {
 		sanitizeChannelForRead(datum, includeSensitiveConfig)
@@ -503,6 +539,7 @@ func GetChannel(c *gin.Context) {
 		return
 	}
 	if channel != nil {
+		attachChannelRPMReadState(c, []*model.Channel{channel})
 		sanitizeChannelForRead(channel, authz.Can(c.GetInt("id"), c.GetInt("role"), authz.ChannelSensitiveWrite))
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -985,6 +1022,10 @@ func EnableTagChannels(c *gin.Context) {
 		})
 		return
 	}
+	if err := resetChannelRPMOnEnable(c.Request.Context(), model.DB.Where("tag = ?", channelTag.Tag)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	err = model.EnableChannelByTag(channelTag.Tag)
 	if err != nil {
 		common.ApiError(c, err)
@@ -1313,6 +1354,12 @@ func UpdateChannelStatus(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
+	if req.Status == common.ChannelStatusEnabled {
+		if err := resetChannelRPMOnEnable(c.Request.Context(), model.DB.Where("id = ?", id)); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	changed := model.UpdateChannelStatus(id, "", req.Status, "manual operation")
 	if changed {
 		model.InitChannelCache()
@@ -1338,6 +1385,12 @@ func BatchUpdateChannelStatus(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
+	if req.Status == common.ChannelStatusEnabled {
+		if err := resetChannelRPMOnEnable(c.Request.Context(), model.DB.Where("id IN ?", req.Ids)); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	changedCount := 0
 	var disabledIDs []int
 	for _, id := range req.Ids {
@@ -1351,15 +1404,26 @@ func BatchUpdateChannelStatus(c *gin.Context) {
 	if changedCount > 0 {
 		model.InitChannelCache()
 	}
+	// Keep data as the status-transition count for older clients. An already
+	// enabled channel also succeeds when its RPM window has been reset.
+	succeededCount := int64(changedCount)
+	if req.Status == common.ChannelStatusEnabled {
+		if err := model.DB.WithContext(c.Request.Context()).Model(&model.Channel{}).
+			Where("id IN ? AND status = ?", req.Ids, common.ChannelStatusEnabled).Count(&succeededCount).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	recordManageAudit(c, "channel.status_update_batch", map[string]interface{}{
 		"count":  changedCount,
 		"total":  len(req.Ids),
 		"status": req.Status,
 	})
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    changedCount,
+		"success":   true,
+		"message":   "",
+		"data":      changedCount,
+		"succeeded": succeededCount,
 	})
 }
 

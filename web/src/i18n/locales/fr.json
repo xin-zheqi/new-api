@@ -6610,6 +6610,10 @@
     "Zero retention": "Aucune rétention",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Channel RPM limit": "Limite RPM du canal",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 signifie sans limite. Compte les tentatives en amont de tous les nœuds sur une fenêtre glissante de 60 secondes. Redis requis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "La limite RPM du canal doit être un entier entre 0 et 100000.",
+    "RPM limit reached": "Limite RPM atteinte"
   }
 }

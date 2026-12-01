@@ -6610,6 +6610,10 @@
     "Zero retention": "零数据保留",
     "Zhipu": "智谱",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Channel RPM limit": "渠道 RPM 限制",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 表示不限。按滚动 60 秒窗口统计所有节点的上游请求次数，需要 Redis。",
+    "Channel RPM limit must be an integer between 0 and 100000.": "渠道 RPM 限制必须为 0 到 100000 之间的整数。",
+    "RPM limit reached": "RPM 已满"
   }
 }

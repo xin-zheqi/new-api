@@ -104,6 +104,8 @@ func RecordPolicyFailure(c *gin.Context, channelID int, err *types.NewAPIError, 
 	}
 	source := "upstream"
 	switch {
+	case IsChannelRPMExceeded(err), IsChannelRPMUnavailable(err):
+		source = "routing"
 	case types.IsChannelError(err):
 		source = "channel"
 	case err.GetErrorCode() == types.ErrorCodeDoRequestFailed:
@@ -113,7 +115,11 @@ func RecordPolicyFailure(c *gin.Context, channelID int, err *types.NewAPIError, 
 	}
 	state := RequestPolicy(c)
 	event := PolicyEvent{ChannelID: channelID, Status: err.StatusCode, ErrorCode: string(err.GetErrorCode()), ErrorSource: source, Decision: PolicyDecision{Action: "failure", Reason: "upstream_failure", Source: source}}
-	if source == "local" {
+	if IsChannelRPMExceeded(err) {
+		event.Decision.Reason = "channel_rpm_exhausted"
+	} else if IsChannelRPMUnavailable(err) {
+		event.Decision.Reason = "rpm_limiter_unavailable"
+	} else if source == "local" {
 		event.Decision.Reason = "local_rejection"
 	}
 	state.AddEvent(event)

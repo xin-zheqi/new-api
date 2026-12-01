@@ -110,6 +110,9 @@ const (
 )
 
 type ChannelOtherSettings struct {
+	// RPMLimit is the maximum upstream attempts allowed per rolling minute.
+	// Zero leaves the channel unlimited.
+	RPMLimit                 int           `json:"rpm_limit,omitempty"`
 	AzureResponsesVersion    string        `json:"azure_responses_version,omitempty"`
 	VertexKeyType            VertexKeyType `json:"vertex_key_type,omitempty"` // "json" or "api_key"
 	OpenRouterEnterprise     *bool         `json:"openrouter_enterprise,omitempty"`
@@ -140,6 +143,18 @@ type ChannelOtherSettings struct {
 	// rejection. Empty follows the default allow policy. Accepted values:
 	// "", "allow", "safe", "strict".
 	ToolLossPolicy string `json:"tool_loss_policy,omitempty"`
+}
+
+const MaxChannelRPMLimit = 100000
+
+func (s *ChannelOtherSettings) ValidateRPMLimit() error {
+	if s == nil || s.RPMLimit == 0 {
+		return nil
+	}
+	if s.RPMLimit < 0 || s.RPMLimit > MaxChannelRPMLimit {
+		return fmt.Errorf("rpm_limit must be between 0 and %d", MaxChannelRPMLimit)
+	}
+	return nil
 }
 
 func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {

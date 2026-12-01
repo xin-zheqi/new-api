@@ -4544,6 +4544,10 @@
     "You have reached this month's invoice application limit.": "今月の請求書申請上限に達しました。",
     "Your key is used only for this request and is not stored by the page.": "Key はこの照会にのみ使用され、ページには保存されません。",
     "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.": "ルールと検出詳細はアカウント専用で、保存時に暗号化されます。データの安全を守るために最大限努めます。秘密情報をネットワークへ送信しないでください。",
-    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "ルールと検出履歴は自分のアカウントだけに表示され、暗号化して保存されます。ただしサーバーはリクエストを受信します。運用者やバックアップからの隔離ではありません。秘密情報をネットに送らないでください。"
+    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "ルールと検出履歴は自分のアカウントだけに表示され、暗号化して保存されます。ただしサーバーはリクエストを受信します。運用者やバックアップからの隔離ではありません。秘密情報をネットに送らないでください。",
+    "Channel RPM limit": "チャネルの RPM 上限",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 は無制限です。直近 60 秒間に全ノードから上流へ送信したリクエスト試行を集計します。Redis が必要です。",
+    "Channel RPM limit must be an integer between 0 and 100000.": "チャネルの RPM 上限は 0 から 100000 までの整数で指定してください。",
+    "RPM limit reached": "RPM 上限に到達"
   }
 }

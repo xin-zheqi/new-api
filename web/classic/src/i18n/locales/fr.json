@@ -4573,6 +4573,10 @@
     "You have reached this month's invoice application limit.": "Vous avez atteint la limite mensuelle de demandes de facture.",
     "Your key is used only for this request and is not stored by the page.": "Votre clé est utilisée uniquement pour cette requête et n’est pas enregistrée.",
     "Your rules and hit details are private to your account and encrypted at rest. We will do our best to protect the security of your data. Do not send secrets to the network.": "Vos règles et détails de détection sont privés pour votre compte et chiffrés au repos. Nous ferons de notre mieux pour protéger la sécurité de vos données. N’envoyez pas de secrets sur le réseau.",
-    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Vos règles et résultats sont réservés à votre compte et chiffrés au stockage. Le serveur reçoit néanmoins la requête ; opérateurs et sauvegardes restent hors de cette isolation. N’envoyez pas de secrets sur le réseau."
+    "Your rules and hits are private to your account in this application and encrypted at rest. This server still receives your request; server operators and backups are outside this isolation boundary. Do not send secrets to the network.": "Vos règles et résultats sont réservés à votre compte et chiffrés au stockage. Le serveur reçoit néanmoins la requête ; opérateurs et sauvegardes restent hors de cette isolation. N’envoyez pas de secrets sur le réseau.",
+    "Channel RPM limit": "Limite RPM du canal",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 signifie sans limite. Compte les tentatives en amont de tous les nœuds sur une fenêtre glissante de 60 secondes. Redis requis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "La limite RPM du canal doit être un entier entre 0 et 100000.",
+    "RPM limit reached": "Limite RPM atteinte"
   }
 }

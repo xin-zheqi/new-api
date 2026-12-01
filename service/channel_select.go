@@ -39,13 +39,39 @@ func AppendTaskPluginIdentityFilter(c *gin.Context, pluginKey string) {
 	})
 }
 
+// ExcludeChannelRPMForRequest skips a full channel only within this request.
+// It never changes channel status or shared cache eligibility. A subsequent
+// request rechecks Redis and prunes the expired rolling-window members.
+func ExcludeChannelRPMForRequest(c *gin.Context, channelID int) {
+	if c == nil || channelID <= 0 {
+		return
+	}
+	constraints := GetChannelConstraints(c)
+	for i := range constraints.Filters {
+		filter := &constraints.Filters[i]
+		if filter.Kind != dto.FilterChannelRPMBlocked {
+			continue
+		}
+		for _, id := range filter.ChannelIDs {
+			if id == channelID {
+				return
+			}
+		}
+		filter.ChannelIDs = append(filter.ChannelIDs, channelID)
+		return
+	}
+	constraints.AddFilter(dto.ChannelFilter{Kind: dto.FilterChannelRPMBlocked, ChannelIDs: []int{channelID}})
+}
+
 type RetryParam struct {
-	Ctx          *gin.Context
-	TokenGroup   string
-	ModelName    string
-	RequestPath  string
-	Retry        *int
-	resetNextTry bool
+	Ctx                *gin.Context
+	TokenGroup         string
+	ModelName          string
+	RequestPath        string
+	Retry              *int
+	resetNextTry       bool
+	selectedGroupIndex *int
+	selectedRetry      int
 }
 
 func (p *RetryParam) GetRetry() int {
@@ -72,6 +98,18 @@ func (p *RetryParam) IncreaseRetry() {
 
 func (p *RetryParam) ResetRetryNextTry() {
 	p.resetNextTry = true
+}
+
+// RetryAfterRPMRejection keeps local admission checks outside the upstream
+// retry budget. Ordered routing may already have prepared the next group;
+// restore this attempt's group so its remaining candidates are checked first.
+func (p *RetryParam) RetryAfterRPMRejection() {
+	if p.selectedGroupIndex != nil {
+		common.SetContextKey(p.Ctx, constant.ContextKeyAutoGroupIndex, *p.selectedGroupIndex)
+		common.SetContextKey(p.Ctx, constant.ContextKeyCrossGroupExhausted, false)
+		p.SetRetry(p.selectedRetry)
+	}
+	p.ResetRetryNextTry()
 }
 
 func getCurrentGroupIndex(ctx *gin.Context) int {
@@ -126,6 +164,8 @@ func getChannelFromOrderedGroups(param *RetryParam, routeGroups []string, filter
 
 		common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, group)
 		selectGroup = group
+		param.selectedGroupIndex = common.GetPointer(i)
+		param.selectedRetry = param.GetRetry()
 		primaryIndex, primaryExists := getCrossGroupPrimaryIndex(param.Ctx)
 		if !primaryExists {
 			common.SetContextKey(param.Ctx, constant.ContextKeyCrossGroupPrimaryIndex, i)

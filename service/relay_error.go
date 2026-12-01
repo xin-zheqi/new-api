@@ -32,6 +32,11 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if err.GetErrorCode() == types.ErrorCodeCyberPolicy {
 		return PolicyDecision{Action: "stop", Reason: "local_rejection", Source: "system"}
 	}
+	// Redis failure must fail closed rather than multiply dependency load by
+	// retrying the same unavailable limiter against every channel.
+	if IsChannelRPMUnavailable(err) {
+		return PolicyDecision{Action: "stop", Reason: "rpm_limiter_unavailable", Source: "system"}
+	}
 	if c != nil && c.Writer != nil && c.Writer.Written() {
 		return PolicyDecision{Action: "stop", Reason: "response_started", Source: "system"}
 	}
@@ -46,6 +51,24 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	}
 	if GetChannelConstraints(c).SuppressesRetry() {
 		return PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}
+	}
+	if IsChannelRPMExceeded(err) {
+		// Even a same-channel task pin cannot move to another upstream. RPM
+		// exhaustion is temporary, so repeating it immediately cannot help.
+		if _, pinned, _ := GetChannelConstraints(c).ResolvedPin(); pinned {
+			return PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}
+		}
+		if c != nil {
+			if _, pinned := c.Get("specific_channel_id"); pinned {
+				return PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}
+			}
+		}
+		// RPM rejection is a local admission result, not an upstream retry.
+		// Callers keep the ordinary retry counter unchanged and ask routing for
+		// another candidate in this request. Once the request-scoped filter has
+		// removed every candidate, getChannel returns this same error and the
+		// caller terminates with 429.
+		return PolicyDecision{Action: "retry", Reason: "channel_rpm_exhausted", Source: "routing"}
 	}
 	if types.IsChannelError(err) {
 		if retryTimes > 0 || crossGroupRetryAvailable {
@@ -85,7 +108,7 @@ func ShouldRetryRelayError(c *gin.Context, openaiErr *types.NewAPIError, retryTi
 }
 
 func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
-	if err == nil {
+	if err == nil || IsChannelRPMExceeded(err) || IsChannelRPMUnavailable(err) {
 		return
 	}
 	logger.LogError(c, fmt.Sprintf("channel error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, common.LocalLogPreview(err.MaskSensitiveErrorWithStatusCode())))

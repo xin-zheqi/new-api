@@ -20,7 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { reducer, initialState } from './reducer';
-import { normalizeLanguage } from '../../i18n/language';
+import { normalizeLanguage, requestLanguageChange } from '../../i18n/language';
 import { bootstrapAuthentication } from '../../helpers/authSession';
 
 export const UserContext = React.createContext({
@@ -54,7 +54,7 @@ export const UserProvider = ({ children }) => {
         const settings = JSON.parse(state.user.setting);
         const normalizedLanguage = normalizeLanguage(settings.language);
         if (normalizedLanguage && normalizedLanguage !== i18n.language) {
-          i18n.changeLanguage(normalizedLanguage);
+          requestLanguageChange(i18n, normalizedLanguage);
         }
         if (normalizedLanguage) {
           localStorage.setItem('i18nextLng', normalizedLanguage);

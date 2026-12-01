@@ -16,13 +16,57 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useMemo, useState } from 'react'
 import { Megaphone, X } from 'lucide-react'
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
-import { cn } from '@/lib/utils'
-import { useStatus } from '@/hooks/use-status'
+
 import { Button } from '@/components/ui/button'
-import { Markdown } from '@/components/ui/markdown'
+import { useStatus } from '@/hooks/use-status'
+import { cn } from '@/lib/utils'
+
+// Markdown pulls the KaTeX runtime into its chunk. The
+// popup is optional, so keep that work out of the application entry until a
+// configured announcement is actually visible.
+const LazyMarkdown = lazy(() =>
+  import('@/components/ui/markdown').then((module) => ({
+    default: module.Markdown,
+  }))
+)
+
+type MarkdownBoundaryProps = {
+  children: ReactNode
+  fallback: ReactNode
+}
+
+type MarkdownBoundaryState = {
+  hasError: boolean
+}
+
+// An optional announcement must not be able to take down the console when its
+// deferred Markdown chunk is unavailable after a deployment.
+class MarkdownBoundary extends Component<
+  MarkdownBoundaryProps,
+  MarkdownBoundaryState
+> {
+  state: MarkdownBoundaryState = { hasError: false }
+
+  static getDerivedStateFromError(): MarkdownBoundaryState {
+    return { hasError: true }
+  }
+
+  render() {
+    if (this.state.hasError) return this.props.fallback
+    return this.props.children
+  }
+}
 
 const DISMISS_KEY_PREFIX = 'promo_popup_dismissed'
 
@@ -105,7 +149,18 @@ export function PromoPopup() {
             </Button>
           </div>
           <div className='max-h-[min(52vh,22rem)] overflow-y-auto pr-1'>
-            <Markdown className='prose-sm'>{content}</Markdown>
+            <MarkdownBoundary
+              key={contentHash}
+              fallback={
+                <p className='text-sm whitespace-pre-wrap'>{content}</p>
+              }
+            >
+              <Suspense
+                fallback={<div className='min-h-12' aria-busy='true' />}
+              >
+                <LazyMarkdown className='prose-sm'>{content}</LazyMarkdown>
+              </Suspense>
+            </MarkdownBoundary>
           </div>
         </div>
       </div>

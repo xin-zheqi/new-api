@@ -31,7 +31,7 @@ import {
   Tag,
   Typography,
 } from '@douyinfe/semi-ui';
-import { VChart } from '@visactor/react-vchart';
+import { VChart } from '../../components/common/ui/VChart';
 import { API, renderNumber, renderQuota, showError } from '../../helpers';
 import CardPro from '../../components/common/ui/CardPro';
 import CardTable from '../../components/common/ui/CardTable';

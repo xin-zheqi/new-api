@@ -30,7 +30,7 @@ import {
   logoutAuthentication,
   showSuccess,
 } from '../../helpers';
-import { normalizeLanguage } from '../../i18n/language';
+import { normalizeLanguage, requestLanguageChange } from '../../i18n/language';
 import { useIsMobile } from './useIsMobile';
 import { useSidebarCollapsed } from './useSidebarCollapsed';
 import { useMinimumLoadingTime } from './useMinimumLoadingTime';
@@ -161,7 +161,7 @@ export const useHeaderBar = ({ onMobileMenuToggle, drawerOpen }) => {
     async (lang) => {
       // Change language immediately for responsive UX
       const previousLang = normalizeLanguage(i18n.language);
-      i18n.changeLanguage(lang);
+      requestLanguageChange(i18n, lang);
       localStorage.setItem('i18nextLng', lang);
 
       // If user is logged in, save preference to backend
@@ -196,7 +196,7 @@ export const useHeaderBar = ({ onMobileMenuToggle, drawerOpen }) => {
           }
         } catch (error) {
           if (previousLang) {
-            i18n.changeLanguage(previousLang);
+            requestLanguageChange(i18n, previousLang);
             localStorage.setItem('i18nextLng', previousLang);
           }
           console.error('Failed to save language preference:', error);

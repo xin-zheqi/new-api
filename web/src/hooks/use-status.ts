@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+
 import { useQuery } from '@tanstack/react-query'
 
 import type { SystemStatus } from '@/features/auth/types'
@@ -37,10 +38,10 @@ function getInitialStatus(): SystemStatus | undefined {
   return undefined
 }
 
-export function useStatus() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['status'],
-    queryFn: async () => {
+export const statusQueryOptions = {
+  queryKey: ['status'],
+  queryFn: async () => {
+    try {
       const status = await getStatus()
       try {
         if (status) {
@@ -65,13 +66,25 @@ export function useStatus() {
         /* empty */
       }
       return status as SystemStatus | null
-    },
-    // Use localStorage data as initial data
+    } finally {
+      // The root no longer starts a separate configuration request. End its
+      // initial skeleton state even when status loading fails.
+      useSystemConfigStore.getState().setLoading(false)
+    }
+  },
+  // Data becomes stale after 5 minutes
+  staleTime: 5 * 60 * 1000,
+  // Cache expires after 30 minutes
+  gcTime: 30 * 60 * 1000,
+}
+
+export function useStatus() {
+  const { data, isLoading, error } = useQuery({
+    ...statusQueryOptions,
+    // Persisted data is a placeholder, never a reason to skip a fresh boot
+    // request. This lets changed registration and authentication options show
+    // up after a reload while sharing the early bootstrap request.
     placeholderData: getInitialStatus(),
-    // Data becomes stale after 5 minutes
-    staleTime: 5 * 60 * 1000,
-    // Cache expires after 30 minutes
-    gcTime: 30 * 60 * 1000,
   })
 
   return {

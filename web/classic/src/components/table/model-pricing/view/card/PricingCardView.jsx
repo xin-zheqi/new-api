@@ -36,8 +36,8 @@ import {
   calculateModelPrice,
   formatPriceInfo,
   formatDynamicPriceSummary,
-  getLobeHubIcon,
 } from '../../../../../helpers';
+import { getLobeHubIcon } from '../../../../../helpers/lobeHubIcon';
 import PricingCardSkeleton from './PricingCardSkeleton';
 import { useMinimumLoadingTime } from '../../../../../hooks/common/useMinimumLoadingTime';
 import { renderLimitedItems } from '../../../../common/ui/RenderUtils';

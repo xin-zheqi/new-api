@@ -29,7 +29,7 @@ import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 import { toast } from 'sonner'
 
-import { getStatus } from '@/lib/api'
+import { statusQueryOptions } from '@/hooks/use-status'
 import { installBuildMetadata } from '@/lib/build-metadata'
 import { DEFAULT_LOGO } from '@/lib/constants'
 import { applyFaviconToDom } from '@/lib/dom-utils'
@@ -137,7 +137,11 @@ if (!rootElement) {
       /* empty */
     }
     // Background refresh
-    getStatus()
+    // Prime the same React Query entry consumed by `useStatus`. This keeps the
+    // early branding request useful without making the root and login pages
+    // fetch `/api/status` again during their first render.
+    queryClient
+      .fetchQuery(statusQueryOptions)
       .then((s) => {
         if (!s) return
         if (s?.system_name) {

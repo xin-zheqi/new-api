@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 import React, { memo, useMemo, useState } from 'react';
 import { Modal } from '@douyinfe/semi-ui';
-import { getLobeHubIcon } from '../../../../../helpers';
+import { getLobeHubIcon } from '../../../../../helpers/lobeHubIcon';
 import SearchActions from './SearchActions';
 
 const PricingVendorIntro = memo(

@@ -15,11 +15,50 @@
     />
 
     <meta name="theme-color" content="#fff" />
+    <style>
+      .boot-loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #f8fafc;
+        color: #64748b;
+      }
+      .boot-loading::after {
+        content: '';
+        width: 28px;
+        height: 28px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      #root:not(:empty) + .boot-loading {
+        display: none;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        .boot-loading {
+          background: #111827;
+          color: #94a3b8;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-loading::after {
+          animation: none;
+        }
+      }
+    </style>
     <!--umami-->
     <!--Google Analytics-->
   </head>
 
   <body>
     <div id="root" translate="no" class="notranslate"></div>
+    <div class="boot-loading" aria-hidden="true"></div>
   </body>
 </html>

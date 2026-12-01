@@ -75,12 +75,14 @@ function renderStatuses(channels: Channel[], cardView = false) {
 function channel(
   id: number,
   status: number,
-  schedule_active?: boolean
+  schedule_active?: boolean,
+  rpm_limited?: boolean
 ): Channel {
   return channelSchema.parse({
     id,
     status,
     schedule_active,
+    rpm_limited,
     name: `Channel ${id}`,
     type: 1,
     key: '',
@@ -92,6 +94,56 @@ function channel(
 }
 
 describe('Channel schedule status presentation', () => {
+  test('RPM saturation is temporary and does not replace disabled or scheduled states', () => {
+    const channels = [
+      channel(1, 1, true, true),
+      channel(2, 2, true, true),
+      channel(3, 3, true, true),
+      channel(4, 1, false, true),
+      channel(5, 1),
+    ]
+    renderStatuses(channels)
+    expect(
+      within(screen.getByRole('region', { name: 'Channel 1' })).getByText(
+        'RPM limit reached'
+      )
+    ).toBeVisible()
+    expect(
+      within(screen.getByRole('region', { name: 'Channel 2' })).getByText(
+        'Disabled'
+      )
+    ).toBeVisible()
+    expect(
+      within(screen.getByRole('region', { name: 'Channel 3' })).getByText(
+        'Auto Disabled'
+      )
+    ).toBeVisible()
+    expect(
+      within(screen.getByRole('region', { name: 'Channel 4' })).getByText(
+        'Scheduled pause'
+      )
+    ).toBeVisible()
+    expect(
+      within(screen.getByRole('region', { name: 'Channel 5' })).getByText(
+        'Enabled'
+      )
+    ).toBeVisible()
+    expect(screen.getAllByText('RPM limit reached')).toHaveLength(1)
+    expect(channels[0].status).toBe(1)
+  })
+
+  test('card view keeps RPM saturation and multi-key availability visible', () => {
+    const limited = channel(1, 1, true, true)
+    limited.channel_info = {
+      ...limited.channel_info,
+      is_multi_key: true,
+      multi_key_size: 3,
+      multi_key_status_list: { '1': 3 },
+    }
+    renderStatuses([limited], true)
+    expect(screen.getByText('RPM limit reached (2/3)')).toBeVisible()
+  })
+
   test('a scheduled pause is separate from manual and health disables', () => {
     const channels = [
       channel(1, 1, false),

@@ -352,6 +352,13 @@ export const channelFormSchema = z
     first_response_timeout_auto_ban: z.boolean().optional(),
     reject_empty_response: z.boolean().optional(),
     // Type-specific settings (stored in settings JSON)
+    rpm_limit: z
+      .number()
+      .refine(
+        (value) => Number.isInteger(value) && value >= 0 && value <= 100000,
+        'Channel RPM limit must be an integer between 0 and 100000.'
+      )
+      .optional(),
     is_enterprise_account: z.boolean().optional(), // OpenRouter specific
     vertex_key_type: z.enum(['json', 'api_key']).optional(), // Vertex AI specific
     aws_key_type: z.enum(['ak_sk', 'api_key']).optional(), // AWS specific
@@ -560,6 +567,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   first_response_timeout_auto_ban: false,
   reject_empty_response: false,
   // Type-specific settings
+  rpm_limit: 0,
   is_enterprise_account: false,
   vertex_key_type: 'json',
   aws_key_type: 'ak_sk',
@@ -694,6 +702,7 @@ export function transformChannelToFormDefaults(
   let claudeBetaQuery = false
   let claudeCodeMimic = false
   let autoTestEnabled = true
+  let rpmLimit = 0
   let disableTaskPollingSleep = false
   let upstreamModelUpdateCheckEnabled = false
   let upstreamModelUpdateAutoSyncEnabled = false
@@ -703,6 +712,7 @@ export function transformChannelToFormDefaults(
   if (channel.settings) {
     try {
       const parsed = JSON.parse(channel.settings)
+      rpmLimit = parsed.rpm_limit ?? 0
       vertexKeyType = parsed.vertex_key_type || 'json'
       azureResponsesVersion = parsed.azure_responses_version || ''
       isEnterpriseAccount = parsed.openrouter_enterprise === true
@@ -781,6 +791,7 @@ export function transformChannelToFormDefaults(
     claude_beta_query: claudeBetaQuery,
     claude_code_mimic: claudeCodeMimic,
     auto_test_enabled: autoTestEnabled,
+    rpm_limit: rpmLimit,
     disable_task_polling_sleep: disableTaskPollingSleep,
     allow_safety_identifier: allowSafetyIdentifier,
     disable_image_generation: disableImageGeneration,
@@ -960,6 +971,12 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
   }
 
   settingsObj.auto_test_enabled = formData.auto_test_enabled !== false
+  // The zero default needs no persisted rule. Keep unrelated settings intact.
+  if (formData.rpm_limit) {
+    settingsObj.rpm_limit = formData.rpm_limit
+  } else {
+    delete settingsObj.rpm_limit
+  }
   settingsObj.disable_task_polling_sleep =
     formData.disable_task_polling_sleep === true
 

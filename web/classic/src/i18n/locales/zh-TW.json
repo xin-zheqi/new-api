@@ -4647,6 +4647,10 @@
     "1 hour": "1 小時",
     "{{hours}} hours": "{{hours}} 小時",
     "{{days}} days": "{{days}} 天",
-    "Day {{day}} of each month": "每月 {{day}} 日"
+    "Day {{day}} of each month": "每月 {{day}} 日",
+    "Channel RPM limit": "渠道 RPM 限制",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 表示不限。以滾動 60 秒視窗統計所有節點的上游請求次數，需要 Redis。",
+    "Channel RPM limit must be an integer between 0 and 100000.": "渠道 RPM 限制必須為 0 到 100000 之間的整數。",
+    "RPM limit reached": "RPM 已滿"
   }
 }

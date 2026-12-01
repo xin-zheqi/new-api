@@ -64,7 +64,7 @@ func ShouldDisableChannel(err *types.NewAPIError) bool {
 	if err == nil {
 		return false
 	}
-	if err.GetErrorCode() == types.ErrorCodeChannelFirstResponseTimeout {
+	if err.GetErrorCode() == types.ErrorCodeChannelFirstResponseTimeout || IsChannelRPMExceeded(err) || IsChannelRPMUnavailable(err) {
 		return false
 	}
 	if err.GetErrorCode() == types.ErrorCodeCyberPolicy {

@@ -4674,6 +4674,10 @@
     "1 hour": "1 час",
     "{{hours}} hours": "{{hours}} ч",
     "{{days}} days": "{{days}} дн.",
-    "Day {{day}} of each month": "{{day}}-го числа каждого месяца"
+    "Day {{day}} of each month": "{{day}}-го числа каждого месяца",
+    "Channel RPM limit": "Лимит RPM канала",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 — без ограничений. Учитываются попытки запросов к провайдеру со всех узлов за скользящее окно 60 секунд. Требуется Redis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "Лимит RPM канала должен быть целым числом от 0 до 100000.",
+    "RPM limit reached": "Лимит RPM достигнут"
   }
 }

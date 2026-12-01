@@ -149,7 +149,27 @@ const renderTagType = (t) => {
   );
 };
 
-const renderStatus = (status, channelInfo = undefined, t) => {
+const renderStatus = (
+  status,
+  channelInfo = undefined,
+  t,
+  rpmLimited = false,
+) => {
+  if (status === 1 && rpmLimited) {
+    const keySize = channelInfo?.multi_key_size ?? 0;
+    const disabledCount = Object.keys(
+      channelInfo?.multi_key_status_list ?? {},
+    ).length;
+    const label =
+      channelInfo?.is_multi_key && keySize > 0
+        ? `${t('RPM limit reached')} (${Math.max(0, keySize - disabledCount)}/${keySize})`
+        : t('RPM limit reached');
+    return (
+      <Tag color='orange' shape='circle'>
+        {label}
+      </Tag>
+    );
+  }
   if (channelInfo) {
     if (channelInfo.is_multi_key) {
       let keySize = channelInfo.multi_key_size;
@@ -520,7 +540,7 @@ export const getChannelsColumns = ({
             </div>
           );
         } else {
-          return renderStatus(text, record.channel_info, t);
+          return renderStatus(text, record.channel_info, t, record.rpm_limited);
         }
       },
     },
@@ -828,6 +848,15 @@ export const getChannelsColumns = ({
                   }}
                 />
               </SplitButtonGroup>
+
+              {record.status === 1 && record.rpm_limited && (
+                <Button
+                  size='small'
+                  onClick={() => manageChannel(record.id, 'enable', record)}
+                >
+                  {t('启用')}
+                </Button>
+              )}
 
               {record.status === 1 ? (
                 <Button

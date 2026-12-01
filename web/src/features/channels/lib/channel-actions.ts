@@ -409,7 +409,11 @@ export async function handleBatchEnable(
 
   try {
     const response = await batchUpdateChannelStatus(ids, CHANNEL_STATUS.ENABLED)
-    const successCount = response.success ? response.data || 0 : 0
+    // Resetting RPM on an already-enabled channel succeeds without a status
+    // transition. Older servers report only the transition count in data.
+    const successCount = response.success
+      ? (response.succeeded ?? response.data ?? 0)
+      : 0
     const failCount = ids.length - successCount
 
     if (successCount > 0) {

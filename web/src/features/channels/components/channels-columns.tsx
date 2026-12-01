@@ -949,6 +949,10 @@ export function useChannelsColumns(
             CHANNEL_STATUS_CONFIG[
               status as keyof typeof CHANNEL_STATUS_CONFIG
             ] || CHANNEL_STATUS_CONFIG[0]
+          const rpmLimited = status === 1 && channel.rpm_limited === true
+          const statusLabel = rpmLimited
+            ? t('RPM limit reached')
+            : t(config.label)
 
           const isMultiKey = isMultiKeyChannel(channel)
           const keySize = channel.channel_info?.multi_key_size ?? 0
@@ -958,8 +962,8 @@ export function useChannelsColumns(
           const enabledCount = Math.max(0, keySize - disabledCount)
           const label =
             isMultiKey && keySize > 0
-              ? `${t(config.label)} (${enabledCount}/${keySize})`
-              : t(config.label)
+              ? `${statusLabel} (${enabledCount}/${keySize})`
+              : statusLabel
 
           // Auto-disabled: show reason and time tooltip
           if (status === 3) {
@@ -1014,7 +1018,7 @@ export function useChannelsColumns(
           return (
             <StatusBadge
               label={label}
-              variant={config.variant}
+              variant={rpmLimited ? 'warning' : config.variant}
               size='sm'
               copyable={false}
             />

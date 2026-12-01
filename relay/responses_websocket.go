@@ -300,6 +300,12 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 		if apiErr != nil {
 			return apiErr
 		}
+		// Dialing admits the first generation; a persistent connection needs a
+		// fresh admission for each later response.create. Local throttling must
+		// keep the socket alive so the same client can retry after the window.
+		if apiErr = relaychannel.AcquireChannelRPM(c, info); apiErr != nil {
+			return apiErr
+		}
 		if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
 			state.closeAfter = true
 			return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
@@ -308,9 +314,14 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 		retry := &service.RetryParam{Ctx: c, TokenGroup: common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup), ModelName: modelName, RequestPath: c.Request.URL.Path, Retry: common.GetPointer(0)}
 		for ; retry.GetRetry() <= common.RetryTimes; retry.IncreaseRetry() {
 			var channel *appmodel.Channel
-			channel, apiErr = selectResponsesWSChannel(c, modelName, retry)
-			if apiErr != nil {
-				return apiErr
+			var selectErr *types.NewAPIError
+			var noAvailableChannel bool
+			channel, selectErr, noAvailableChannel = selectResponsesWSChannel(c, modelName, retry)
+			if selectErr != nil {
+				if noAvailableChannel && info != nil && service.IsChannelRPMExceeded(info.LastError) {
+					return info.LastError
+				}
+				return selectErr
 			}
 			service.AppendUsedChannel(c, channel.Id)
 			if info == nil {
@@ -337,11 +348,22 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			adaptor.Init(info)
 			target, dialErr := relaychannel.DoWssRequest(adaptor, c, info, nil)
 			if dialErr != nil {
-				apiErr = service.NormalizeViolationFeeError(types.NewError(dialErr, types.ErrorCodeDoRequestFailed))
-				service.ResetStatusCode(apiErr, c.GetString("status_code_mapping"))
+				if rpmErr, ok := dialErr.(*types.NewAPIError); ok && (service.IsChannelRPMExceeded(rpmErr) || service.IsChannelRPMUnavailable(rpmErr)) {
+					apiErr = rpmErr
+				} else {
+					apiErr = service.NormalizeViolationFeeError(types.NewError(dialErr, types.ErrorCodeDoRequestFailed))
+					service.ResetStatusCode(apiErr, c.GetString("status_code_mapping"))
+				}
 				info.LastError = apiErr
-				service.ProcessChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, info.ApiKey, channel.GetAutoBan()), apiErr, info)
+				if service.IsChannelRPMExceeded(apiErr) {
+					service.ExcludeChannelRPMForRequest(c, channel.Id)
+				} else if !service.IsChannelRPMUnavailable(apiErr) {
+					service.ProcessChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, info.ApiKey, channel.GetAutoBan()), apiErr, info)
+				}
 				if service.ShouldRetryRelayError(c, apiErr, common.RetryTimes-retry.GetRetry()) {
+					if service.IsChannelRPMExceeded(apiErr) {
+						retry.RetryAfterRPMRejection()
+					}
 					continue
 				}
 				return apiErr
@@ -961,8 +983,9 @@ func checkResponsesWSModelAccess(c *gin.Context, modelName string) *types.NewAPI
 
 // selectResponsesWSChannel narrows the shared HTTP selection to channels that
 // speak the Responses WebSocket protocol and renders its outcome as a
-// non-retryable NewAPIError.
-func selectResponsesWSChannel(c *gin.Context, modelName string, retryParam *service.RetryParam) (*appmodel.Channel, *types.NewAPIError) {
+// non-retryable NewAPIError. The final result distinguishes exhausted
+// candidates from selection failures so RPM cannot hide a database error.
+func selectResponsesWSChannel(c *gin.Context, modelName string, retryParam *service.RetryParam) (*appmodel.Channel, *types.NewAPIError, bool) {
 	constraints := service.GetChannelConstraints(c)
 	if !slices.ContainsFunc(constraints.Filters, func(filter appdto.ChannelFilter) bool {
 		return filter.Kind == appdto.FilterResponsesWebSocket
@@ -979,10 +1002,10 @@ func selectResponsesWSChannel(c *gin.Context, modelName string, retryParam *serv
 		if code == "" {
 			code = types.ErrorCodeGetChannelFailed
 		}
-		return nil, types.NewErrorWithStatusCode(errors.New(message), code, selectErr.StatusCode, types.ErrOptionWithSkipRetry())
+		return nil, types.NewErrorWithStatusCode(errors.New(message), code, selectErr.StatusCode, types.ErrOptionWithSkipRetry()), selectErr.NoAvailableChannel
 	}
 	if err := middleware.SetupContextForSelectedChannel(c, channel, modelName); err != nil {
-		return nil, err
+		return nil, err, false
 	}
-	return channel, nil
+	return channel, nil, false
 }

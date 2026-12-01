@@ -4644,6 +4644,10 @@
     "1 hour": "1 heure",
     "{{hours}} hours": "{{hours}} heures",
     "{{days}} days": "{{days}} jours",
-    "Day {{day}} of each month": "Le {{day}} de chaque mois"
+    "Day {{day}} of each month": "Le {{day}} de chaque mois",
+    "Channel RPM limit": "Limite RPM du canal",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 signifie sans limite. Compte les tentatives en amont de tous les nœuds sur une fenêtre glissante de 60 secondes. Redis requis.",
+    "Channel RPM limit must be an integer between 0 and 100000.": "La limite RPM du canal doit être un entier entre 0 et 100000.",
+    "RPM limit reached": "Limite RPM atteinte"
   }
 }

@@ -59,6 +59,7 @@ type Channel struct {
 	// cache info
 	Keys               []string `json:"-" gorm:"-"`
 	ScheduleActive     *bool    `json:"schedule_active,omitempty" gorm:"-"`
+	RPMLimited         *bool    `json:"rpm_limited,omitempty" gorm:"-"`
 	schedule           *dto.CompiledChannelSchedule
 	scheduleConfigured bool
 	schedulePrepared   bool
@@ -1034,6 +1035,9 @@ func (channel *Channel) ValidateSettings() error {
 		}
 	}
 	if err := channelOtherSettings.ValidateToolLossPolicy(); err != nil {
+		return err
+	}
+	if err := channelOtherSettings.ValidateRPMLimit(); err != nil {
 		return err
 	}
 	if channel.Type == constant.ChannelTypeAdvancedCustom {

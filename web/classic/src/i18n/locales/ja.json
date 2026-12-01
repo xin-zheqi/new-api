@@ -4615,6 +4615,10 @@
     "1 hour": "1時間",
     "{{hours}} hours": "{{hours}}時間",
     "{{days}} days": "{{days}}日",
-    "Day {{day}} of each month": "毎月{{day}}日"
+    "Day {{day}} of each month": "毎月{{day}}日",
+    "Channel RPM limit": "チャネルの RPM 上限",
+    "0 means unlimited. Counts upstream attempts across all nodes in a rolling 60-second window. Requires Redis.": "0 は無制限です。直近 60 秒間に全ノードから上流へ送信したリクエスト試行を集計します。Redis が必要です。",
+    "Channel RPM limit must be an integer between 0 and 100000.": "チャネルの RPM 上限は 0 から 100000 までの整数で指定してください。",
+    "RPM limit reached": "RPM 上限に到達"
   }
 }

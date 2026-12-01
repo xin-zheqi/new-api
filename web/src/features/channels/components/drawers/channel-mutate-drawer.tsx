@@ -178,6 +178,7 @@ import {
   collectNewDisallowedStatusCodeRedirects,
 } from '../../lib/status-code-risk-guard'
 import type { Channel } from '../../types'
+import { ChannelRpmSetting } from '../channel-rpm-setting'
 import { ChannelScheduleSetting } from '../channel-schedule-setting'
 import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
@@ -297,6 +298,7 @@ const SENSITIVE_FORM_FIELDS = [
   'reasoning_content_repair',
   'reasoning_effort_mapping',
   'channel_schedule',
+  'rpm_limit',
   'tool_output_repair',
   'proxy',
   'http_protocol',
@@ -353,6 +355,7 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.tag?.trim() ||
     values.remark?.trim() ||
     values.priority ||
+    values.rpm_limit ||
     values.channel_schedule?.periods.length ||
     values.weight ||
     values.proxy?.trim() ||
@@ -766,6 +769,7 @@ export function ChannelMutateDrawer({
   const currentSettings = form.watch('settings')
   const currentAdvancedCustom = form.watch('advanced_custom')
   const currentPriority = form.watch('priority')
+  const currentRpmLimit = form.watch('rpm_limit')
   const currentChannelSchedule = form.watch('channel_schedule.periods')
   const currentWeight = form.watch('weight')
   const currentTestModel = form.watch('test_model')
@@ -1049,6 +1053,7 @@ export function ChannelMutateDrawer({
   const advancedSummary = advancedHaveErrors ? t('Error') : undefined
   const routingStrategyConfigured = Boolean(
     currentPriority ||
+    currentRpmLimit ||
     currentChannelSchedule?.length ||
     currentWeight ||
     currentTestModel?.trim() ||
@@ -3827,6 +3832,7 @@ export function ChannelMutateDrawer({
                             <ChannelScheduleSetting
                               disabled={sensitiveLocked}
                             />
+                            <ChannelRpmSetting disabled={sensitiveLocked} />
 
                             <FormField
                               control={form.control}

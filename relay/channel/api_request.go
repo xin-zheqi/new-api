@@ -419,6 +419,9 @@ func DoWssRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 		}
 		dialer.Proxy = http.ProxyURL(proxyURL)
 	}
+	if apiErr := AcquireChannelRPM(c, info); apiErr != nil {
+		return nil, apiErr
+	}
 	targetConn, resp, err := dialer.DialContext(c.Request.Context(), fullRequestURL, targetHeader)
 	if err != nil {
 		statusCode := http.StatusInternalServerError
@@ -597,6 +600,13 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	if cancelTransportRequest != nil {
 		defer cancelTransportRequest()
 	}
+	// Check before setting stream headers or starting the first-response
+	// timeout: a local rejection must remain retryable and must not commit a
+	// successful SSE response to the client. Every actual transport attempt
+	// consumes its own admission, including upstream retries.
+	if apiErr := AcquireChannelRPM(c, info); apiErr != nil {
+		return nil, apiErr
+	}
 
 	if info.IsStream {
 		guard := info.StartFirstResponseTimeoutGuard()
@@ -631,7 +641,6 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 			}()
 		}
 	}
-
 	resp, err := client.Do(req)
 	if err != nil {
 		if info.IsStream && info.IsFirstResponseTimedOut() {
@@ -701,6 +710,25 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 		return nil, fmt.Errorf("do request failed: %w", err)
 	}
 	return resp, nil
+}
+
+// AcquireChannelRPM admits one real upstream generation for a channel.
+// Requests without channel metadata (for example unit-test helpers) and
+// channels with an unset limit are left untouched. A rejected admission is a
+// request-level error; callers must not feed it to channel health penalties.
+func AcquireChannelRPM(c *gin.Context, info *common.RelayInfo) *types.NewAPIError {
+	if info == nil || info.ChannelMeta == nil || info.ChannelId <= 0 {
+		return nil
+	}
+	limit := info.ChannelOtherSettings.RPMLimit
+	if limit == 0 {
+		return nil
+	}
+	ctx := context.Background()
+	if c != nil && c.Request != nil {
+		ctx = c.Request.Context()
+	}
+	return service.AcquireChannelRPM(ctx, info.ChannelId, limit)
 }
 
 func newTaskAPIRequest(c *gin.Context, fullRequestURL string, requestBody io.Reader) (*http.Request, error) {

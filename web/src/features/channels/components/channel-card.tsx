@@ -89,7 +89,8 @@ function ChannelCardComponent({
   const showStatusBadge =
     isTagRow ||
     (row.original.status === CHANNEL_STATUS.ENABLED &&
-      row.original.schedule_active === false) ||
+      (row.original.schedule_active === false ||
+        row.original.rpm_limited === true)) ||
     (row.original.status !== CHANNEL_STATUS.ENABLED &&
       row.original.status !== CHANNEL_STATUS.MANUAL_DISABLED)
 

@@ -40,8 +40,9 @@ export const channelSchema = z.object({
   key: z.string(),
   openai_organization: z.string().nullish(),
   test_model: z.string().nullish(),
-  status: z.number(), // 1: enabled, 0: manual disabled, 2: auto disabled
+  status: z.number(), // 1: enabled, 2: manual disabled, 3: auto disabled
   schedule_active: z.boolean().optional(),
+  rpm_limited: z.boolean().optional(),
   name: z.string(),
   weight: z.number().nullish(),
   created_time: z.number(),
@@ -106,6 +107,7 @@ export interface ChannelSchedule {
 }
 
 export interface ChannelOtherSettings {
+  rpm_limit?: number
   azure_responses_version?: string
   vertex_key_type?: 'json' | 'api_key'
   openrouter_enterprise?: boolean

@@ -59,3 +59,20 @@ export const normalizeLanguage = (language) => {
 
   return matchedLanguage || normalized;
 };
+
+const latestLanguageRequests = new WeakMap();
+
+export const requestLanguageChange = async (i18n, language) => {
+  const normalizedLanguage = normalizeLanguage(language);
+  const request = {};
+  latestLanguageRequests.set(i18n, request);
+
+  // Load only this selection without changing the active language. i18next 23
+  // otherwise lets an older chunk overwrite a newer selection when it arrives.
+  if (!i18n.hasResourceBundle(normalizedLanguage, 'translation')) {
+    await i18n.reloadResources([normalizedLanguage], ['translation']);
+  }
+  if (latestLanguageRequests.get(i18n) !== request) return;
+
+  return i18n.changeLanguage(normalizedLanguage);
+};

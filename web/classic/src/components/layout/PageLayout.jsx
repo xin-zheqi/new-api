@@ -43,7 +43,7 @@ import { UserContext } from '../../context/User';
 import { StatusContext } from '../../context/Status';
 import { isImmersiveHome } from '../../helpers/headerNavModules';
 import { useLocation } from 'react-router-dom';
-import { normalizeLanguage } from '../../i18n/language';
+import { normalizeLanguage, requestLanguageChange } from '../../i18n/language';
 const { Sider, Content, Header } = Layout;
 
 const PageLayout = () => {
@@ -158,7 +158,7 @@ const PageLayout = () => {
     if (preferredLang) {
       localStorage.setItem('i18nextLng', preferredLang);
       if (preferredLang !== i18n.language) {
-        i18n.changeLanguage(preferredLang);
+        requestLanguageChange(i18n, preferredLang);
       }
     }
   }, [i18n, userState?.user?.setting]);

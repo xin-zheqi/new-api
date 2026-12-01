@@ -22,7 +22,10 @@ import { Card, Select, Typography } from '@douyinfe/semi-ui';
 import { useTranslation } from 'react-i18next';
 import { API, showSuccess, showError } from '../../../../helpers';
 import { UserContext } from '../../../../context/User';
-import { normalizeLanguage } from '../../../../i18n/language';
+import {
+  normalizeLanguage,
+  requestLanguageChange,
+} from '../../../../i18n/language';
 
 // Language options with native names
 const languageOptions = [
@@ -53,7 +56,7 @@ const PreferencesSettings = ({ t }) => {
           setCurrentLanguage(lang);
           // Sync i18n with saved preference
           if (i18n.language !== lang) {
-            i18n.changeLanguage(lang);
+            requestLanguageChange(i18n, lang);
           }
         }
       } catch (e) {
@@ -71,7 +74,7 @@ const PreferencesSettings = ({ t }) => {
     try {
       // Update language immediately for responsive UX
       setCurrentLanguage(lang);
-      i18n.changeLanguage(lang);
+      requestLanguageChange(i18n, lang);
       localStorage.setItem('i18nextLng', lang);
 
       // Save to backend
@@ -104,14 +107,14 @@ const PreferencesSettings = ({ t }) => {
         showError(res.data.message || t('保存失败'));
         // Revert on error
         setCurrentLanguage(previousLang);
-        i18n.changeLanguage(previousLang);
+        requestLanguageChange(i18n, previousLang);
         localStorage.setItem('i18nextLng', previousLang);
       }
     } catch (error) {
       showError(t('保存失败，请重试'));
       // Revert on error
       setCurrentLanguage(previousLang);
-      i18n.changeLanguage(previousLang);
+      requestLanguageChange(i18n, previousLang);
       localStorage.setItem('i18nextLng', previousLang);
     } finally {
       setLoading(false);

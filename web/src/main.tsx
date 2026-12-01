@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+
 import {
   QueryCache,
   QueryClient,
@@ -28,7 +29,7 @@ import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 import { toast } from 'sonner'
 
-import { getStatus } from '@/lib/api'
+import { statusQueryOptions } from '@/hooks/use-status'
 import { installBuildMetadata } from '@/lib/build-metadata'
 import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
@@ -136,7 +137,9 @@ if (!rootElement) {
       /* empty */
     }
     // Background refresh
-    getStatus()
+    // Reuse the status request consumed by the root and public pages.
+    queryClient
+      .fetchQuery(statusQueryOptions)
       .then((s) => {
         if (s?.system_name) {
           apply(s.system_name as string)

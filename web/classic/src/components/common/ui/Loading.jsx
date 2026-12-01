@@ -19,10 +19,16 @@ For commercial licensing, please contact support@quantumnous.com
 
 import React from 'react';
 import { Spin } from '@douyinfe/semi-ui';
+import { useTranslation } from 'react-i18next';
 
 const Loading = ({ size = 'small' }) => {
+  const { t } = useTranslation();
   return (
-    <div className='fixed inset-0 w-screen h-screen flex items-center justify-center'>
+    <div
+      className='fixed inset-0 w-screen h-screen flex items-center justify-center'
+      role='status'
+      aria-label={t('加载中')}
+    >
       <Spin size={size} spinning={true} />
     </div>
   );

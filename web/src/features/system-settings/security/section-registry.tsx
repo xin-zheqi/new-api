@@ -16,14 +16,35 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ShieldCheck } from 'lucide-react'
 
-import { RateLimitSection } from '../request-limits/rate-limit-section'
-import { SSRFSection } from '../request-limits/ssrf-section'
-import { TokenLimitSection } from '../request-limits/token-limit-section'
+import { ShieldCheck } from 'lucide-react'
+import { lazy } from 'react'
+
 import type { SecuritySettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
-import { ContentAuditSection } from './content-audit-section'
+
+// Navigation imports this registry on every route; load only the active
+// settings form so public pages do not download all administrator tools.
+const RateLimitSection = lazy(() =>
+  import('../request-limits/rate-limit-section').then((module) => ({
+    default: module.RateLimitSection,
+  }))
+)
+const SSRFSection = lazy(() =>
+  import('../request-limits/ssrf-section').then((module) => ({
+    default: module.SSRFSection,
+  }))
+)
+const TokenLimitSection = lazy(() =>
+  import('../request-limits/token-limit-section').then((module) => ({
+    default: module.TokenLimitSection,
+  }))
+)
+const ContentAuditSection = lazy(() =>
+  import('./content-audit-section').then((module) => ({
+    default: module.ContentAuditSection,
+  }))
+)
 
 const SECURITY_SECTIONS = [
   {

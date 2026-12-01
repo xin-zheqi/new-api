@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { reducer, initialState } from './reducer';
 import { normalizeLanguage, requestLanguageChange } from '../../i18n/language';
 import { bootstrapAuthentication } from '../../helpers/authSession';
+import Loading from '../../components/common/ui/Loading';
 
 export const UserContext = React.createContext({
   state: initialState,
@@ -69,5 +70,7 @@ export const UserProvider = ({ children }) => {
     <UserContext.Provider value={[state, dispatch]}>
       {children}
     </UserContext.Provider>
-  ) : null;
+  ) : (
+    <Loading />
+  );
 };

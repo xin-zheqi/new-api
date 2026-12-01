@@ -62,20 +62,20 @@ void i18nReady.then(() => {
   root.render(
     <React.StrictMode>
       <StatusProvider>
-        <UserProvider>
-          <BrowserRouter
-            future={{
-              v7_startTransition: true,
-              v7_relativeSplatPath: true,
-            }}
-          >
-            <ThemeProvider>
+        <ThemeProvider>
+          <UserProvider>
+            <BrowserRouter
+              future={{
+                v7_startTransition: true,
+                v7_relativeSplatPath: true,
+              }}
+            >
               <SemiLocaleWrapper>
                 <PageLayout />
               </SemiLocaleWrapper>
-            </ThemeProvider>
-          </BrowserRouter>
-        </UserProvider>
+            </BrowserRouter>
+          </UserProvider>
+        </ThemeProvider>
       </StatusProvider>
     </React.StrictMode>,
   );

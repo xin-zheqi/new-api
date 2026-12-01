@@ -16,18 +16,64 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { SystemBehaviorSection } from '../general/system-behavior-section'
-import { TokenSafetySection } from '../general/token-safety-section'
-import { EmailSettingsSection } from '../integrations/email-settings-section'
-import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
-import { WorkerSettingsSection } from '../integrations/worker-settings-section'
-import { LogSettingsSection } from '../maintenance/log-settings-section'
-import { PerformanceSection } from '../maintenance/performance-section'
-import { UpdateCheckerSection } from '../maintenance/update-checker-section'
+
+import { lazy } from 'react'
+
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
-import { InvoiceSettingsSection } from './invoice-settings-section'
-import { ModelSafetyAlignmentSection } from './model-safety-alignment-section'
+
+// Navigation imports this registry on every route; load only the active
+// settings form so public pages do not download all administrator tools.
+const SystemBehaviorSection = lazy(() =>
+  import('../general/system-behavior-section').then((module) => ({
+    default: module.SystemBehaviorSection,
+  }))
+)
+const TokenSafetySection = lazy(() =>
+  import('../general/token-safety-section').then((module) => ({
+    default: module.TokenSafetySection,
+  }))
+)
+const EmailSettingsSection = lazy(() =>
+  import('../integrations/email-settings-section').then((module) => ({
+    default: module.EmailSettingsSection,
+  }))
+)
+const MonitoringSettingsSection = lazy(() =>
+  import('../integrations/monitoring-settings-section').then((module) => ({
+    default: module.MonitoringSettingsSection,
+  }))
+)
+const WorkerSettingsSection = lazy(() =>
+  import('../integrations/worker-settings-section').then((module) => ({
+    default: module.WorkerSettingsSection,
+  }))
+)
+const LogSettingsSection = lazy(() =>
+  import('../maintenance/log-settings-section').then((module) => ({
+    default: module.LogSettingsSection,
+  }))
+)
+const PerformanceSection = lazy(() =>
+  import('../maintenance/performance-section').then((module) => ({
+    default: module.PerformanceSection,
+  }))
+)
+const UpdateCheckerSection = lazy(() =>
+  import('../maintenance/update-checker-section').then((module) => ({
+    default: module.UpdateCheckerSection,
+  }))
+)
+const InvoiceSettingsSection = lazy(() =>
+  import('./invoice-settings-section').then((module) => ({
+    default: module.InvoiceSettingsSection,
+  }))
+)
+const ModelSafetyAlignmentSection = lazy(() =>
+  import('./model-safety-alignment-section').then((module) => ({
+    default: module.ModelSafetyAlignmentSection,
+  }))
+)
 
 const OPERATIONS_SECTIONS = [
   {

@@ -182,7 +182,10 @@ import type { Channel } from '../../types'
 import { ChannelRpmSetting } from '../channel-rpm-setting'
 import { ChannelScheduleSetting } from '../channel-schedule-setting'
 import { ChannelURLSetting } from '../channel-url-setting'
-import { ChannelURLStatusButton } from '../channel-url-status'
+import {
+  ChannelURLStatusButton,
+  ChannelURLStatusProvider,
+} from '../channel-url-status'
 import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
 import { FetchModelsDialog } from '../dialogs/fetch-models-dialog'
@@ -2944,9 +2947,12 @@ export function ChannelMutateDrawer({
                                     disabled={sensitiveLocked}
                                   />
                                   {currentRow && (
-                                    <ChannelURLStatusButton
-                                      channel={currentRow}
-                                    />
+                                    // Nest this dialog in the sheet so Escape restores the unsaved form.
+                                    <ChannelURLStatusProvider>
+                                      <ChannelURLStatusButton
+                                        channel={currentRow}
+                                      />
+                                    </ChannelURLStatusProvider>
                                   )}
                                 </>
                               )}

@@ -43,6 +43,13 @@ go test ./model -run TestChannelBaseURLs -count=1 -v
 
 ## 前端
 
-两个分支分别通过现代界面 53 项、经典界面 20 项相关测试。两边的 `npx --yes bun@1.4.0 run typecheck`、改动文件 lint、现代与经典的 `npx --yes bun@1.4.0 run build` 共四次生产构建均通过。
+两个分支分别通过整个渠道测试集，新版 232 项、经典版 102 项。新版通过类型检查和改动文件 lint，经典版通过改动文件格式检查。四份前端生产构建均通过。可用以下命令在功能分支复测。
 
-截图检查覆盖编辑器和线路状态的浅色、深色、移动端，以及未检测、403、过期和超时状态。临时开发服务器、数据库容器与测试网络已清理，截图保留供审阅。
+```sh
+(cd web && bun run test src/features/channels && bun run typecheck && bun run build)
+(cd web/classic && ../node_modules/.bin/vitest run src/components/table/channels && bun run build)
+```
+
+使用 Chromium 加载四份生产构建，从渠道管理页进入，并在浏览器中模拟管理接口的正常、失败及检测进行中响应。实际操作覆盖切换服务节点及离线返回、整组和单条测速、切换窗口宽度、编辑中查看线路并返回、增删地址、更换策略和提交。检查了提交请求中的地址和策略。
+
+按 320、390、768 和 1440 CSS 像素宽度检查，覆盖浅色和深色、超长地址及 16 条线路。多地址编辑区和线路状态区的可见文字实测至少 15 px，地址 16 px、延迟 18 px。测试布局均无横向溢出，延迟列对齐。超时和未检测显示“—”，HTTP 403 保留响应码和实际测得的延迟。

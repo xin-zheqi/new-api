@@ -22,6 +22,7 @@ import { Banner } from '@douyinfe/semi-ui';
 import { IconAlertTriangle } from '@douyinfe/semi-icons';
 import CardPro from '../../common/ui/CardPro';
 import ChannelPriorityOrder from './ChannelPriorityOrder';
+import { ChannelURLStatusProvider } from './ChannelURLStatus';
 import ChannelsTable from './ChannelsTable';
 import ChannelsActions from './ChannelsActions';
 import ChannelsFilters from './ChannelsFilters';
@@ -122,4 +123,10 @@ const ChannelsPage = () => {
   );
 };
 
-export default ChannelsPage;
+export default function Channels() {
+  return (
+    <ChannelURLStatusProvider>
+      <ChannelsPage />
+    </ChannelURLStatusProvider>
+  );
+}

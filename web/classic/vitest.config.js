@@ -52,6 +52,9 @@ export default defineConfig({
           'react-router-dom',
           'react-router',
           '@lobehub/icons',
+          // This browser package imports JSON without Node import attributes.
+          '@lobehub/ui',
+          '@emoji-mart/data',
         ],
       },
     },

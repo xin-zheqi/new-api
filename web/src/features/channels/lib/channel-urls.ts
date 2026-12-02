@@ -19,7 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 
 export const MULTI_URL_CHANNEL_TYPES = new Set([1, 14, 24, 43, 55, 59, 60])
 export const MAX_CHANNEL_URLS = 16
-export type ChannelURLStrategy = 'random' | 'round_robin' | 'latency'
+export const CHANNEL_URL_STRATEGIES = {
+  random: 'Random',
+  round_robin: 'Round robin',
+  latency: 'Lowest latency',
+} as const
+export type ChannelURLStrategy = keyof typeof CHANNEL_URL_STRATEGIES
 
 export function normalizeChannelURL(url: string): string {
   return url.trim().replace(/\/+$/, '')

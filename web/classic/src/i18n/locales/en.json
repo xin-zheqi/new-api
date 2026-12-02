@@ -4754,7 +4754,7 @@
     "Current node": "Current node",
     "Offline": "Offline",
     "Measure latency": "Measure latency",
-    "Measure URL {{number}}": "Measure URL {{number}}",
+    "Measure URL {{number}}": "Measure latency for URL {{number}}",
     "Refresh status": "Refresh status",
     "Preferred on this node": "Preferred on this node",
     "Last selected on this node": "Last selected on this node",
@@ -4773,6 +4773,8 @@
     "DNS lookup failed": "DNS lookup failed",
     "Probe timed out": "Probe timed out",
     "Probe failed": "Probe failed",
-    "Measurement expired": "Measurement expired"
+    "Measurement expired": "Measurement expired",
+    "Measure all URLs": "Measure all URLs",
+    "Measuring…": "Measuring…"
   }
 }

@@ -4738,8 +4738,8 @@
     "Service node": "服务节点",
     "Current node": "当前节点",
     "Offline": "离线",
-    "Measure latency": "更新延时",
-    "Measure URL {{number}}": "更新线路 {{number}} 延时",
+    "Measure latency": "测速",
+    "Measure URL {{number}}": "测速 · 线路 {{number}}",
     "Refresh status": "刷新状态",
     "Preferred on this node": "本节点优选",
     "Last selected on this node": "本节点最近使用",
@@ -4758,6 +4758,8 @@
     "DNS lookup failed": "域名解析失败",
     "Probe timed out": "检测超时",
     "Probe failed": "检测失败",
-    "Measurement expired": "检测结果已过期"
+    "Measurement expired": "检测结果已过期",
+    "Measure all URLs": "全部测速",
+    "Measuring…": "测速中…"
   }
 }

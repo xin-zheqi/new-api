@@ -5144,6 +5144,8 @@
     "DNS lookup failed": "Phân giải DNS thất bại",
     "Probe timed out": "Đo độ trễ quá hạn",
     "Probe failed": "Đo độ trễ thất bại",
-    "Measurement expired": "Kết quả đo đã hết hạn"
+    "Measurement expired": "Kết quả đo đã hết hạn",
+    "Measure all URLs": "Đo tất cả",
+    "Measuring…": "Đang đo…"
   }
 }

@@ -170,6 +170,11 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	c.Set("group", group)
 
 	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, testModel)
+	if newAPIError == nil {
+		// A test sends one real upstream request, so it shares the same endpoint
+		// selection and transport observation as an ordinary relay attempt.
+		newAPIError = middleware.SelectChannelEndpointForAttempt(c, channel, "")
+	}
 	if newAPIError != nil {
 		return testResult{
 			context:     c,
@@ -963,7 +968,7 @@ func testChannelForHealthCheck(ctx context.Context, channel *model.Channel, test
 		newAPIError = types.NewOpenAIError(err, types.ErrorCodeChannelResponseTimeExceeded, http.StatusRequestTimeout)
 		shouldBanChannel = true
 	} else if newAPIError != nil {
-		shouldBanChannel = service.ShouldDisableChannel(result.newAPIError)
+		shouldBanChannel = !service.IsChannelEndpointTransportFailure(result.context, newAPIError) && service.ShouldDisableChannel(newAPIError)
 	}
 
 	if common.AutomaticDisableChannelEnabled && !shouldBanChannel {

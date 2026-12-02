@@ -190,10 +190,7 @@ func initTaskArtifactAdaptor(task *model.Task) (relaychannel.TaskAdaptor, error)
 	if pluginKey == "" {
 		pluginKey = channelModel.Key
 	}
-	baseURL := channelModel.GetBaseURL()
-	if baseURL == "" {
-		baseURL = constant.GetChannelBaseURL(channelModel.Type)
-	}
+	baseURL := task.ResolveBaseURL(channelModel)
 	adaptor.Init(&relaycommon.RelayInfo{
 		ChannelMeta: &relaycommon.ChannelMeta{
 			ChannelType:    channelModel.Type,

@@ -74,6 +74,13 @@ import { createApiCalls } from '../../../../services/secureVerification';
 import AdvancedCustomRoutes from './AdvancedCustomRoutes';
 import ReasoningEffortMappingEditor from './ReasoningEffortMappingEditor';
 import ChannelScheduleEditor from './ChannelScheduleEditor';
+import ChannelURLEditor from './ChannelURLEditor';
+import ChannelURLStatus from '../ChannelURLStatus';
+import {
+  channelURLFormValues,
+  MULTI_URL_CHANNEL_TYPES,
+  serializeChannelURLs,
+} from './channelURLs';
 import {
   channelScheduleFormValues,
   serializeChannelSchedule,
@@ -906,6 +913,7 @@ const EditChannelModal = (props) => {
         setMultiToSingle(false);
       }
       // 解析渠道额外设置并合并到data中
+      Object.assign(data, channelURLFormValues(data.setting));
       if (data.setting) {
         try {
           const parsedSettings = JSON.parse(data.setting);
@@ -1668,6 +1676,18 @@ const EditChannelModal = (props) => {
   const submit = async () => {
     const formValues = formApiRef.current ? formApiRef.current.getValues() : {};
     let localInputs = { ...formValues };
+    let urlSettings;
+    try {
+      urlSettings = serializeChannelURLs(
+        localInputs.type,
+        localInputs.base_url,
+        inputs.base_urls,
+        inputs.base_url_strategy,
+      );
+    } catch (error) {
+      showError(t(error.message));
+      return;
+    }
     const rpmLimit = localInputs.rpm_limit ?? 0;
     if (!Number.isInteger(rpmLimit) || rpmLimit < 0 || rpmLimit > 100000) {
       showError(
@@ -1893,6 +1913,7 @@ const EditChannelModal = (props) => {
 
     // 生成渠道额外设置JSON
     const channelExtraSettings = {
+      ...urlSettings,
       force_format: localInputs.force_format || false,
       thinking_to_content: localInputs.thinking_to_content || false,
       reasoning_content_repair: localInputs.reasoning_content_repair || false,
@@ -2020,6 +2041,8 @@ const EditChannelModal = (props) => {
 
     // 清理不需要发送到后端的字段
     delete localInputs.force_format;
+    delete localInputs.base_urls;
+    delete localInputs.base_url_strategy;
     delete localInputs.thinking_to_content;
     delete localInputs.reasoning_content_repair;
     delete localInputs.tool_output_repair;
@@ -4104,6 +4127,30 @@ const EditChannelModal = (props) => {
                             </div>
                           )}
                         </div>
+                      )}
+
+                      {MULTI_URL_CHANNEL_TYPES.has(inputs.type) &&
+                        canEditSensitive && (
+                          <ChannelURLEditor
+                            urls={inputs.base_urls}
+                            strategy={inputs.base_url_strategy}
+                            disabled={isIonetLocked}
+                            onURLsChange={(value) =>
+                              handleInputChange('base_urls', value)
+                            }
+                            onStrategyChange={(value) =>
+                              handleInputChange('base_url_strategy', value)
+                            }
+                          />
+                        )}
+                      {isEdit && canEditSensitive && (
+                        <ChannelURLStatus
+                          channel={{
+                            id: channelId,
+                            name: inputs.name,
+                            setting: inputs.setting,
+                          }}
+                        />
                       )}
 
                       {/* Model Selection - Part of Core Config */}

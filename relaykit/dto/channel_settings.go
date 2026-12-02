@@ -13,10 +13,14 @@ import (
 )
 
 type ChannelSettings struct {
-	ChannelSchedule   *ChannelSchedule `json:"channel_schedule,omitempty"`
-	TaskPluginKey     string           `json:"task_plugin_key,omitempty"`
-	ForceFormat       bool             `json:"force_format,omitempty"`
-	ThinkingToContent bool             `json:"thinking_to_content,omitempty"`
+	ChannelSchedule *ChannelSchedule `json:"channel_schedule,omitempty"`
+	// BaseURLs contains alternative entry points for the same upstream account.
+	// The channel's base_url remains the first entry and preserves old channels.
+	BaseURLs          []string `json:"base_urls,omitempty"`
+	BaseURLStrategy   string   `json:"base_url_strategy,omitempty"`
+	TaskPluginKey     string   `json:"task_plugin_key,omitempty"`
+	ForceFormat       bool     `json:"force_format,omitempty"`
+	ThinkingToContent bool     `json:"thinking_to_content,omitempty"`
 	// ReasoningContentRepair preserves available reasoning, normalizes Responses
 	// history, and marks missing DeepSeek thinking history when tools are used.
 	ReasoningContentRepair bool `json:"reasoning_content_repair,omitempty"`

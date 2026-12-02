@@ -51,6 +51,7 @@ import {
   IconAlertTriangle,
 } from '@douyinfe/semi-icons';
 import { FaRandom } from 'react-icons/fa';
+import ChannelURLStatus from './ChannelURLStatus';
 
 // Render functions
 const renderType = (type, record = {}, t) => {
@@ -405,12 +406,18 @@ export const getChannelsColumns = ({
           );
 
         if (!passThroughEnabled && !showUpstreamUpdateTag) {
-          return nameNode;
+          return (
+            <Space spacing={6}>
+              {nameNode}
+              <ChannelURLStatus channel={record} />
+            </Space>
+          );
         }
 
         return (
           <Space spacing={6} align='center'>
             {nameNode}
+            <ChannelURLStatus channel={record} />
             {passThroughEnabled && (
               <Tooltip
                 content={t(

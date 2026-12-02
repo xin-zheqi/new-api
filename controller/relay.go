@@ -313,10 +313,18 @@ var upgrader = websocket.Upgrader{
 
 func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam) (*model.Channel, *types.NewAPIError) {
 	if info.ChannelMeta == nil {
+		// The first attempt uses the channel already chosen by the distributor.
 		// Legacy fixed-channel flows cannot select another candidate. Do not
 		// revisit the same full channel when RPM skips keep the retry budget.
 		if service.IsChannelRPMExceeded(info.LastError) {
 			return nil, info.LastError
+		}
+		if channel := middleware.GetSelectedChannel(c); channel != nil {
+			if endpointErr := middleware.SelectChannelEndpointForAttempt(c, channel, ""); endpointErr != nil {
+				return nil, endpointErr
+			}
+			service.RequestPolicy(c).BeginAttempt(channel, info.UsingGroup)
+			return channel, nil
 		}
 		autoBan := c.GetBool("auto_ban")
 		autoBanInt := 1
@@ -349,6 +357,9 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, info.OriginModelName)
 	if newAPIError != nil {
 		return nil, newAPIError
+	}
+	if endpointErr := middleware.SelectChannelEndpointForAttempt(c, channel, ""); endpointErr != nil {
+		return nil, endpointErr
 	}
 	return channel, nil
 }
@@ -391,6 +402,9 @@ func getActualLogGroup(c *gin.Context) string {
 
 func shouldDisableChannelForRelayError(c *gin.Context, err *types.NewAPIError) bool {
 	if err == nil {
+		return false
+	}
+	if service.IsChannelEndpointTransportFailure(c, err) {
 		return false
 	}
 	if err.GetErrorCode() == types.ErrorCodeChannelFirstResponseTimeout {
@@ -708,6 +722,13 @@ func executeTaskSubmissionWith(
 					taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", http.StatusInternalServerError)
 					break
 				}
+			}
+			if endpointErr := middleware.SelectChannelEndpointForAttempt(c, channel, relayInfo.OriginTaskBaseURL); endpointErr != nil {
+				taskErr = service.TaskErrorFromAPIError(endpointErr)
+				break
+			}
+			if relayInfo.OriginTaskMultiURL {
+				common.SetContextKey(c, constant.ContextKeyChannelMultiURL, true)
 			}
 		} else {
 			var channelErr *types.NewAPIError

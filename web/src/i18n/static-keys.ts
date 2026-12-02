@@ -622,4 +622,18 @@ export const STATIC_I18N_KEYS = [
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',
   'Channel priority is outside the sortable range',
+  // Channel URL validation and cached probe states.
+  'A channel supports at most 16 URLs.',
+  'Enter an HTTP(S) URL without credentials, query parameters or fragments.',
+  'Channel URLs must be unique.',
+  'Not measured',
+  'Reachable',
+  'HTTP restricted',
+  'Upstream error',
+  'Unreachable',
+  'Redirect',
+  'Connection failed',
+  'DNS lookup failed',
+  'Probe timed out',
+  'Probe failed',
 ] as const

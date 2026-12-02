@@ -83,6 +83,8 @@ export type Channel = z.infer<typeof channelSchema>
 // ============================================================================
 
 export interface ChannelSettings {
+  base_urls?: string[]
+  base_url_strategy?: 'random' | 'round_robin' | 'latency'
   channel_schedule?: ChannelSchedule
   force_format?: boolean
   thinking_to_content?: boolean

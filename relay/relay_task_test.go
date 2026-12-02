@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
@@ -99,6 +100,37 @@ func TestTaskModel2DtoNormalizesLegacyAction(t *testing.T) {
 
 	assert.Equal(t, constant.TaskActionFirstTailToVideo, dtoTask.Action)
 	assert.Equal(t, "firstTailGenerate", task.Action)
+}
+
+func TestResolveOriginTaskKeepsOriginalEndpointAfterMultiURLEnabled(t *testing.T) {
+	database := setupRelayChannelDB(t)
+	require.NoError(t, database.AutoMigrate(&model.Task{}))
+	primary := "https://original.example"
+	channel := &model.Channel{Name: "origin", Key: "test-key", Status: common.ChannelStatusEnabled, Type: constant.ChannelTypeOpenAI, BaseURL: &primary}
+	channel.SetSetting(kitdto.ChannelSettings{BaseURLs: []string{"https://new-entry.example"}, BaseURLStrategy: kitdto.BaseURLStrategyRoundRobin})
+	require.NoError(t, database.Create(channel).Error)
+	for _, tc := range []struct {
+		name        string
+		snapshotURL string
+		wantURL     string
+	}{
+		{name: "legacy task uses primary", wantURL: primary},
+		{name: "new task uses immutable snapshot", snapshotURL: "https://accepted.example", wantURL: "https://accepted.example"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task := &model.Task{TaskID: model.GenerateTaskID(), UserId: 7, ChannelId: channel.Id}
+			if tc.snapshotURL != "" {
+				task.PrivateData.Execution = &model.TaskExecutionSnapshot{BaseURL: tc.snapshotURL}
+			}
+			require.NoError(t, database.Create(task).Error)
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos", nil)
+			info := &relaycommon.RelayInfo{UserId: task.UserId, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channel.Id}, TaskRelayInfo: &relaycommon.TaskRelayInfo{OriginTaskID: task.TaskID}}
+			require.Nil(t, ResolveOriginTask(c, info))
+			assert.Equal(t, tc.wantURL, info.OriginTaskBaseURL)
+			assert.Equal(t, tc.snapshotURL != "", info.OriginTaskMultiURL)
+		})
+	}
 }
 
 const mappingOrderSubmitPlugin = `

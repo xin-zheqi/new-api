@@ -1021,6 +1021,12 @@ func (channel *Channel) ValidateSettings() error {
 	if err := channelParams.ValidateHTTPTransport(); err != nil {
 		return err
 	}
+	if err := channelParams.ValidateBaseURLs(channel.GetBaseURL()); err != nil {
+		return err
+	}
+	if len(channelParams.BaseURLs) > 0 && !channel.SupportsMultipleBaseURLs() {
+		return fmt.Errorf("multiple base URLs are not supported by this channel type")
+	}
 	if err := channelParams.ValidateReasoningEffortMapping(); err != nil {
 		return err
 	}

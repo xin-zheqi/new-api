@@ -23,6 +23,7 @@ import { IconAlertTriangle } from '@douyinfe/semi-icons';
 import { Plus } from 'lucide-react';
 import CardPro from '../../common/ui/CardPro';
 import ChannelPriorityOrder from './ChannelPriorityOrder';
+import { ChannelURLStatusProvider } from './ChannelURLStatus';
 import ChannelsTable from './ChannelsTable';
 import ChannelsActions from './ChannelsActions';
 import ChannelsFilters from './ChannelsFilters';
@@ -145,4 +146,10 @@ const ChannelsPage = () => {
   );
 };
 
-export default ChannelsPage;
+export default function Channels() {
+  return (
+    <ChannelURLStatusProvider>
+      <ChannelsPage />
+    </ChannelURLStatusProvider>
+  );
+}

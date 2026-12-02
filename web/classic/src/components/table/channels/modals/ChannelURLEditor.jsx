@@ -17,10 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import React, { useId } from 'react';
-import { Button, Input, Select, Typography } from '@douyinfe/semi-ui';
+import { Button, Input, Select } from '@douyinfe/semi-ui';
 import { IconDelete, IconPlus } from '@douyinfe/semi-icons';
 import { useTranslation } from 'react-i18next';
-import { MAX_CHANNEL_URLS } from './channelURLs';
+import { CHANNEL_URL_STRATEGIES, MAX_CHANNEL_URLS } from './channelURLs';
 
 export default function ChannelURLEditor(props) {
   const { t } = useTranslation();
@@ -28,14 +28,17 @@ export default function ChannelURLEditor(props) {
   const strategyId = useId();
   const urls = props.urls || [];
   return (
-    <section className='flex flex-col gap-3 py-2' aria-labelledby={labelId}>
+    <section
+      className='flex min-w-0 flex-col gap-3 py-2 text-[15px] leading-normal'
+      aria-labelledby={labelId}
+    >
       <div className='flex items-center justify-between gap-2'>
-        <Typography.Text id={labelId} strong>
+        <strong id={labelId} className='text-base font-semibold'>
           {t('Alternative URLs')}
-        </Typography.Text>
+        </strong>
         <Button
           htmlType='button'
-          size='small'
+          style={{ fontSize: 15, minHeight: 40 }}
           type='tertiary'
           icon={<IconPlus aria-hidden='true' />}
           disabled={props.disabled || urls.length >= MAX_CHANNEL_URLS - 1}
@@ -45,12 +48,25 @@ export default function ChannelURLEditor(props) {
         </Button>
       </div>
       {urls.map((url, index) => (
-        <div key={index} className='flex min-w-0 items-center gap-2'>
+        <div
+          key={index}
+          className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5'
+        >
+          <label
+            className='col-span-2 font-medium'
+            htmlFor={`${labelId}-${index}`}
+          >
+            {t('Alternative URL {{number}}', { number: index + 1 })}
+          </label>
           <Input
-            className='min-w-0 flex-1'
+            id={`${labelId}-${index}`}
+            className='min-w-0 [&_input]:text-base'
+            size='large'
+            inputMode='url'
+            autoCapitalize='none'
+            spellCheck={false}
             value={url}
             disabled={props.disabled}
-            aria-label={t('Alternative URL {{number}}', { number: index + 1 })}
             placeholder='https://api.example.com'
             onChange={(value) =>
               props.onURLsChange(
@@ -63,6 +79,8 @@ export default function ChannelURLEditor(props) {
             theme='borderless'
             type='tertiary'
             icon={<IconDelete />}
+            style={{ minHeight: 40, minWidth: 40 }}
+            title={t('Remove URL {{number}}', { number: index + 1 })}
             disabled={props.disabled}
             aria-label={t('Remove URL {{number}}', { number: index + 1 })}
             onClick={() =>
@@ -73,26 +91,28 @@ export default function ChannelURLEditor(props) {
       ))}
       {urls.length > 0 && (
         <>
-          <label id={strategyId} className='text-sm font-medium'>
-            {t('URL selection strategy')}
-          </label>
-          <Select
-            className='w-full'
-            aria-labelledby={strategyId}
-            value={props.strategy || 'random'}
-            disabled={props.disabled}
-            onChange={props.onStrategyChange}
-            optionList={[
-              { value: 'random', label: t('Random') },
-              { value: 'round_robin', label: t('Round robin') },
-              { value: 'latency', label: t('Lowest latency') },
-            ]}
-          />
-          <Typography.Text type='tertiary'>
+          <div className='flex flex-col gap-1.5'>
+            <label id={strategyId} className='font-medium'>
+              {t('URL selection strategy')}
+            </label>
+            <Select
+              className='w-full'
+              size='large'
+              dropdownClassName='[&_.semi-select-option]:text-[15px]'
+              aria-labelledby={strategyId}
+              value={props.strategy || 'random'}
+              disabled={props.disabled}
+              onChange={props.onStrategyChange}
+              optionList={Object.entries(CHANNEL_URL_STRATEGIES).map(
+                ([value, key]) => ({ value, label: t(key) }),
+              )}
+            />
+          </div>
+          <p className='text-[var(--semi-color-text-1)]'>
             {t(
               'Use equivalent entrances of the same upstream with the same credentials and model access.',
             )}
-          </Typography.Text>
+          </p>
         </>
       )}
     </section>

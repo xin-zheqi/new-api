@@ -4662,8 +4662,8 @@
     "Service node": "Nœud de service",
     "Current node": "Nœud actuel",
     "Offline": "Hors ligne",
-    "Measure latency": "Mesurer la latence",
-    "Measure URL {{number}}": "Mesurer l’adresse {{number}}",
+    "Measure latency": "Mesurer",
+    "Measure URL {{number}}": "Mesurer la latence de l’URL {{number}}",
     "Refresh status": "Actualiser l’état",
     "Preferred on this node": "Préférée sur ce nœud",
     "Last selected on this node": "Dernière utilisée sur ce nœud",
@@ -4682,6 +4682,8 @@
     "DNS lookup failed": "Échec de résolution DNS",
     "Probe timed out": "Délai de mesure dépassé",
     "Probe failed": "Mesure échouée",
-    "Measurement expired": "Mesure expirée"
+    "Measurement expired": "Mesure expirée",
+    "Measure all URLs": "Tout mesurer",
+    "Measuring…": "Mesure en cours…"
   }
 }

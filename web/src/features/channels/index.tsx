@@ -32,6 +32,7 @@ import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { getChannelOps } from './api'
+import { ChannelURLStatusProvider } from './components/channel-url-status'
 import { ChannelsDialogs } from './components/channels-dialogs'
 import { ChannelsPrimaryButtons } from './components/channels-primary-buttons'
 import { ChannelsProvider } from './components/channels-provider'
@@ -97,7 +98,9 @@ export function Channels() {
           <ChannelsPrimaryButtons />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <ChannelsTable />
+          <ChannelURLStatusProvider>
+            <ChannelsTable />
+          </ChannelURLStatusProvider>
         </SectionPageLayout.Content>
       </SectionPageLayout>
 

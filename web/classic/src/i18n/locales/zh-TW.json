@@ -4665,8 +4665,8 @@
     "Service node": "服務節點",
     "Current node": "目前節點",
     "Offline": "離線",
-    "Measure latency": "更新延遲",
-    "Measure URL {{number}}": "更新線路 {{number}} 延遲",
+    "Measure latency": "測速",
+    "Measure URL {{number}}": "測速 · 線路 {{number}}",
     "Refresh status": "重新整理狀態",
     "Preferred on this node": "本節點優選",
     "Last selected on this node": "本節點最近使用",
@@ -4685,6 +4685,8 @@
     "DNS lookup failed": "網域解析失敗",
     "Probe timed out": "檢測逾時",
     "Probe failed": "檢測失敗",
-    "Measurement expired": "檢測結果已過期"
+    "Measurement expired": "檢測結果已過期",
+    "Measure all URLs": "全部測速",
+    "Measuring…": "測速中…"
   }
 }

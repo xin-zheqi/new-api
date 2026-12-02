@@ -4633,7 +4633,7 @@
     "Service node": "サービスノード",
     "Current node": "現在のノード",
     "Offline": "オフライン",
-    "Measure latency": "遅延を計測",
+    "Measure latency": "計測",
     "Measure URL {{number}}": "URL {{number}} の遅延を計測",
     "Refresh status": "状態を更新",
     "Preferred on this node": "このノードの優先ルート",
@@ -4653,6 +4653,8 @@
     "DNS lookup failed": "DNS 解決失敗",
     "Probe timed out": "計測タイムアウト",
     "Probe failed": "計測失敗",
-    "Measurement expired": "計測結果の有効期限切れ"
+    "Measurement expired": "計測結果の有効期限切れ",
+    "Measure all URLs": "すべて計測",
+    "Measuring…": "計測中…"
   }
 }

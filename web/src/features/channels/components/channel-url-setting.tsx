@@ -38,24 +38,30 @@ import {
 } from '@/components/ui/select'
 
 import type { ChannelFormValues } from '../lib/channel-form'
-import { MAX_CHANNEL_URLS } from '../lib/channel-urls'
+import { CHANNEL_URL_STRATEGIES, MAX_CHANNEL_URLS } from '../lib/channel-urls'
 
 export function ChannelURLSetting(props: { disabled?: boolean }) {
   const { t } = useTranslation()
   const form = useFormContext<ChannelFormValues>()
+  const strategies = Object.entries(CHANNEL_URL_STRATEGIES).map(
+    ([value, key]) => ({ value, label: t(key) })
+  )
   const { fields, append, remove } = useFieldArray({
     control: form.control,
     name: 'base_urls',
   })
 
   return (
-    <section className='space-y-3' aria-label={t('Alternative URLs')}>
+    <section
+      className='flex min-w-0 flex-col gap-3 text-[15px]'
+      aria-label={t('Alternative URLs')}
+    >
       <div className='flex items-center justify-between gap-2'>
-        <span className='text-sm font-medium'>{t('Alternative URLs')}</span>
+        <span className='text-base font-semibold'>{t('Alternative URLs')}</span>
         <Button
           type='button'
           variant='outline'
-          size='sm'
+          className='min-h-10 text-[15px]'
           disabled={props.disabled || fields.length >= MAX_CHANNEL_URLS - 1}
           onClick={() => append({ url: '' })}
         >
@@ -70,17 +76,21 @@ export function ChannelURLSetting(props: { disabled?: boolean }) {
             name={`base_urls.${index}.url`}
             render={({ field }) => (
               <FormItem className='min-w-0 flex-1'>
-                <FormLabel>
+                <FormLabel className='text-[15px]'>
                   {t('Alternative URL {{number}}', { number: index + 1 })}
                 </FormLabel>
                 <FormControl>
                   <Input
                     {...field}
+                    className='h-10 text-base md:text-base'
+                    inputMode='url'
+                    autoCapitalize='none'
+                    spellCheck={false}
                     disabled={props.disabled}
                     placeholder='https://api.example.com'
                   />
                 </FormControl>
-                <FormMessage />
+                <FormMessage className='text-[15px]' />
               </FormItem>
             )}
           />
@@ -88,7 +98,8 @@ export function ChannelURLSetting(props: { disabled?: boolean }) {
             type='button'
             variant='ghost'
             size='icon'
-            className='mt-6 shrink-0'
+            className='mt-7 size-10 shrink-0'
+            title={t('Remove URL {{number}}', { number: index + 1 })}
             disabled={props.disabled}
             aria-label={t('Remove URL {{number}}', { number: index + 1 })}
             onClick={() => remove(index)}
@@ -104,37 +115,37 @@ export function ChannelURLSetting(props: { disabled?: boolean }) {
             name='base_url_strategy'
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('URL selection strategy')}</FormLabel>
+                <FormLabel className='text-[15px]'>
+                  {t('URL selection strategy')}
+                </FormLabel>
                 <Select
-                  items={[
-                    { value: 'random', label: t('Random') },
-                    { value: 'round_robin', label: t('Round robin') },
-                    { value: 'latency', label: t('Lowest latency') },
-                  ]}
+                  items={strategies}
                   value={field.value || 'random'}
                   onValueChange={field.onChange}
                   disabled={props.disabled}
                 >
                   <FormControl>
-                    <SelectTrigger className='w-full'>
+                    <SelectTrigger className='w-full text-[15px] data-[size=default]:h-10'>
                       <SelectValue />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value='random'>{t('Random')}</SelectItem>
-                    <SelectItem value='round_robin'>
-                      {t('Round robin')}
-                    </SelectItem>
-                    <SelectItem value='latency'>
-                      {t('Lowest latency')}
-                    </SelectItem>
+                    {strategies.map((option) => (
+                      <SelectItem
+                        className='min-h-9 text-[15px]'
+                        key={option.value}
+                        value={option.value}
+                      >
+                        {option.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                <FormMessage />
+                <FormMessage className='text-[15px]' />
               </FormItem>
             )}
           />
-          <p className='text-muted-foreground text-sm'>
+          <p className='text-muted-foreground leading-normal'>
             {t(
               'Use equivalent entrances of the same upstream with the same credentials and model access.'
             )}

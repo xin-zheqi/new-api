@@ -17,8 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Network, RefreshCw } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Activity, Check, Loader2, Network, RefreshCw } from 'lucide-react'
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -38,17 +44,24 @@ import {
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { getChannelURLStatus, refreshChannelURLs } from '../api'
-import { hasMultipleChannelURLs } from '../lib/channel-urls'
+import {
+  type ChannelURLStatus,
+  getChannelURLStatus,
+  refreshChannelURLs,
+} from '../api'
+import {
+  CHANNEL_URL_STRATEGIES,
+  hasMultipleChannelURLs,
+} from '../lib/channel-urls'
 import type { Channel } from '../types'
 
-const URL_STATUS_KEYS = {
-  unknown: 'Not measured',
-  reachable: 'Reachable',
-  blocked: 'HTTP restricted',
-  server_error: 'Upstream error',
-  unreachable: 'Unreachable',
-  redirect: 'Redirect',
+const URL_STATUS = {
+  unknown: { label: 'Not measured', dot: 'bg-muted-foreground' },
+  reachable: { label: 'Reachable', dot: 'bg-success' },
+  blocked: { label: 'HTTP restricted', dot: 'bg-warning' },
+  server_error: { label: 'Upstream error', dot: 'bg-destructive' },
+  unreachable: { label: 'Unreachable', dot: 'bg-destructive' },
+  redirect: { label: 'Redirect', dot: 'bg-warning' },
 } as const
 
 const URL_ERROR_KEYS: Record<string, string> = {
@@ -57,41 +70,43 @@ const URL_ERROR_KEYS: Record<string, string> = {
   timeout: 'Probe timed out',
 }
 
-export function ChannelURLStatusButton(props: {
-  channel: Pick<Channel, 'id' | 'setting' | 'name'>
+type InspectedChannel = Pick<Channel, 'id' | 'name'>
+const OpenRouteStatus = createContext<
+  ((channel: InspectedChannel) => void) | null
+>(null)
+
+// Keep the dialog outside responsive table rows. The edit sheet uses its own
+// instance so Base UI can restore focus and keep the draft when it closes.
+export function ChannelURLStatusProvider({
+  children,
+}: {
+  children: ReactNode
 }) {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const [open, setOpen] = useState(false)
+  const [channel, setChannel] = useState<InspectedChannel | null>(null)
   const canRead = hasPermission(
     user,
     ADMIN_PERMISSION_RESOURCES.CHANNEL,
     ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
   )
-  if (!canRead || !hasMultipleChannelURLs(props.channel.setting)) return null
-
   return (
-    <>
-      <Button
-        type='button'
-        variant='outline'
-        size='sm'
-        onClick={(event) => {
-          event.stopPropagation()
-          setOpen(true)
-        }}
-      >
-        <Network className='size-3.5' />
-        {t('URL routes')}
-      </Button>
+    <OpenRouteStatus.Provider value={canRead ? setChannel : null}>
+      {children}
       <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={`${t('URL routes')} · ${props.channel.name}`}
+        open={canRead && !!channel}
+        onOpenChange={(open) => {
+          if (!open) setChannel(null)
+        }}
+        title={
+          channel ? `${t('URL routes')} · ${channel.name}` : t('URL routes')
+        }
+        titleClassName='pr-6 text-lg leading-snug break-words'
       >
-        {open && (
+        {canRead && channel && (
           <ChannelURLStatusPanel
-            channelId={props.channel.id}
+            key={channel.id}
+            channelId={channel.id}
             canRefresh={hasPermission(
               user,
               ADMIN_PERMISSION_RESOURCES.CHANNEL,
@@ -100,7 +115,31 @@ export function ChannelURLStatusButton(props: {
           />
         )}
       </Dialog>
-    </>
+    </OpenRouteStatus.Provider>
+  )
+}
+
+export function ChannelURLStatusButton({
+  channel,
+}: {
+  channel: Pick<Channel, 'id' | 'setting' | 'name'>
+}) {
+  const { t } = useTranslation()
+  const open = useContext(OpenRouteStatus)
+  if (!open || !hasMultipleChannelURLs(channel.setting)) return null
+  return (
+    <Button
+      type='button'
+      variant='outline'
+      className='min-h-9 text-[15px]'
+      onClick={(event) => {
+        event.stopPropagation()
+        open({ id: channel.id, name: channel.name })
+      }}
+    >
+      <Network className='size-4' />
+      {t('URL routes')}
+    </Button>
   )
 }
 
@@ -110,7 +149,13 @@ export function ChannelURLStatusPanel(props: {
 }) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const [node, setNode] = useState('')
+  // Keep only the node choices when switching. Failed remote reads must still
+  // allow switching back without showing measurements from another node.
+  const [selection, setSelection] = useState<{
+    id: string
+    nodes: ChannelURLStatus['nodes']
+  }>({ id: '', nodes: [] })
+  const node = selection.id
   const pollStarted = useRef(0)
   const queryKey = ['channels', 'url-status', props.channelId, node]
   const query = useQuery({
@@ -141,162 +186,197 @@ export function ChannelURLStatusPanel(props: {
     },
   })
   const status = query.data
+  const nodes = status?.nodes ?? selection.nodes
+  const measuring = refresh.isPending || !!status?.pending
   const error = query.error || refresh.error
   return (
-    <section className='space-y-4' aria-label={t('URL routes')}>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        {status && (
-          <Select
-            items={status.nodes.map((item) => ({
-              value: item.id,
-              label: `${item.name}${item.current ? ` · ${t('Current node')}` : ''}${!item.online ? ` · ${t('Offline')}` : ''}`,
-            }))}
-            value={
-              node ||
-              status.nodes.find((item) => item.current)?.id ||
-              status.node
-            }
-            onValueChange={(value) => {
-              pollStarted.current = 0
-              setNode(value || '')
-            }}
-          >
-            <SelectTrigger
-              aria-label={t('Service node')}
-              className='max-w-full min-w-36'
+    <section
+      className='flex min-w-0 flex-col gap-4 text-[15px] leading-normal'
+      aria-label={t('URL routes')}
+    >
+      {nodes.length > 0 && (
+        <div className='grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)]'>
+          <div className='flex min-w-0 flex-col gap-1.5'>
+            <span className='font-medium'>{t('Service node')}</span>
+            <Select
+              items={nodes.map((item) => ({
+                value: item.id,
+                label: `${item.name}${item.current ? ` · ${t('Current node')}` : ''}${!item.online ? ` · ${t('Offline')}` : ''}`,
+              }))}
+              value={
+                node ||
+                nodes.find((item) => item.current)?.id ||
+                status?.node ||
+                ''
+              }
+              onValueChange={(value) => {
+                pollStarted.current = 0
+                refresh.reset()
+                setSelection({ id: value || '', nodes })
+              }}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {status.nodes.map((item) => (
-                <SelectItem
-                  key={item.id}
-                  value={item.id}
-                  disabled={!item.online}
-                >
-                  {item.name}
-                  {item.current ? ` · ${t('Current node')}` : ''}
-                  {!item.online ? ` · ${t('Offline')}` : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <div className='flex items-center gap-2'>
-          <Button
-            type='button'
-            variant='ghost'
-            size='icon'
-            disabled={query.isFetching}
-            aria-label={t('Refresh status')}
-            onClick={() => {
-              pollStarted.current = 0
-              void query.refetch()
-            }}
-          >
-            <RefreshCw className='size-4' />
-          </Button>
-          <Button
-            type='button'
-            variant='outline'
-            size='sm'
-            disabled={
-              !props.canRefresh ||
-              refresh.isPending ||
-              !!status?.pending ||
-              query.isPending
-            }
-            onClick={() => refresh.mutate({ node })}
-          >
-            {refresh.isPending || status?.pending ? (
-              <Loader2 className='size-4 animate-spin' />
-            ) : (
-              <RefreshCw className='size-4' />
-            )}
-            {t('Measure latency')}
-          </Button>
+              <SelectTrigger
+                aria-label={t('Service node')}
+                className='w-full min-w-0 text-[15px] data-[size=default]:h-10'
+              >
+                <SelectValue className='min-w-0 truncate' />
+              </SelectTrigger>
+              <SelectContent>
+                {nodes.map((item) => (
+                  <SelectItem
+                    className='min-h-9 text-[15px]'
+                    key={item.id}
+                    value={item.id}
+                    disabled={!item.online}
+                  >
+                    {item.name}
+                    {item.current ? ` · ${t('Current node')}` : ''}
+                    {!item.online ? ` · ${t('Offline')}` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {status && (
+            <p className='flex flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1.5'>
+              <span className='text-muted-foreground'>
+                {t('URL selection strategy')}
+              </span>
+              <strong className='font-semibold sm:flex sm:min-h-10 sm:items-center'>
+                {t(CHANNEL_URL_STRATEGIES[status.strategy])}
+              </strong>
+            </p>
+          )}
         </div>
+      )}
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button
+          type='button'
+          variant='outline'
+          className='min-h-10 text-[15px]'
+          disabled={query.isFetching}
+          onClick={() => {
+            pollStarted.current = 0
+            void query.refetch()
+          }}
+        >
+          <RefreshCw className='size-4' />
+          {t('Refresh status')}
+        </Button>
+        <Button
+          type='button'
+          variant='secondary'
+          className='bg-foreground text-background hover:bg-foreground/90 min-h-10 text-[15px]'
+          disabled={!props.canRefresh || measuring || !status}
+          onClick={() => refresh.mutate({ node })}
+        >
+          {measuring ? (
+            <Loader2 className='size-4 animate-spin' />
+          ) : (
+            <Activity className='size-4' />
+          )}
+          {measuring ? t('Measuring…') : t('Measure all URLs')}
+        </Button>
       </div>
       {error && (
-        <p role='alert' className='text-destructive text-sm'>
+        <p role='alert' className='text-destructive break-words'>
           {error.message}
         </p>
       )}
       {query.isPending && <p role='status'>{t('Loading...')}</p>}
-      {status?.urls.map((item, index) => {
-        const stale =
-          !!item.checked_at && Date.now() / 1000 - item.checked_at > 180
-        const preferred =
-          status.strategy === 'latency' && status.preferred_url === item.url
-        const recent =
-          status.strategy !== 'latency' && status.last_used_url === item.url
-        return (
-          <div
-            key={item.url}
-            className={cn(
-              'space-y-2 rounded-lg border p-3',
-              preferred && 'border-success bg-success/5'
-            )}
-          >
-            <div className='flex flex-wrap items-start justify-between gap-2'>
-              <span className='min-w-0 font-mono text-sm break-all'>
-                {item.url}
-              </span>
-              <div className='flex shrink-0 items-center gap-2'>
-                <strong className='font-mono text-base tabular-nums'>
-                  {!item.checked_at || item.latency_ms === undefined
-                    ? '—'
-                    : `${Math.round(item.latency_ms)} ms`}
+      {status && (
+        <ul className='m-0 grid list-none gap-2.5 p-0'>
+          {status.urls.map((item, index) => {
+            const observation = URL_STATUS[item.status] ?? URL_STATUS.unknown
+            const stale =
+              !!item.checked_at && Date.now() / 1000 - item.checked_at > 180
+            const preferred =
+              status.strategy === 'latency' && status.preferred_url === item.url
+            const recent =
+              status.strategy !== 'latency' && status.last_used_url === item.url
+            // The probe also times failed connections. Only an HTTP result has latency.
+            const latency =
+              item.checked_at &&
+              !item.error &&
+              item.status !== 'unreachable' &&
+              item.status !== 'unknown'
+                ? item.latency_ms
+                : undefined
+            return (
+              <li
+                key={item.url}
+                className={cn(
+                  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border p-3 sm:px-4',
+                  preferred && 'border-success bg-success/5'
+                )}
+              >
+                <span className='min-w-0 self-center text-base font-medium [overflow-wrap:anywhere]'>
+                  {item.url}
+                </span>
+                <strong className='text-right text-lg leading-6 font-semibold whitespace-nowrap tabular-nums'>
+                  {latency == null ? '—' : `${Math.round(latency)} ms`}
                 </strong>
+                <div className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-center'>
+                  <span className='inline-flex items-center gap-2'>
+                    <span
+                      aria-hidden='true'
+                      className={cn(
+                        'size-2 shrink-0 rounded-full',
+                        observation.dot
+                      )}
+                    />
+                    {item.error
+                      ? t(URL_ERROR_KEYS[item.error] || 'Probe failed')
+                      : t(observation.label)}
+                    {item.http_status ? ` · HTTP ${item.http_status}` : ''}
+                  </span>
+                  {preferred && (
+                    <span className='inline-flex items-center gap-1 font-semibold'>
+                      <Check
+                        aria-hidden='true'
+                        className='text-success size-4'
+                      />
+                      {t('Preferred on this node')}
+                    </span>
+                  )}
+                  {recent && (
+                    <span className='text-foreground font-medium'>
+                      {t('Last selected on this node')}
+                    </span>
+                  )}
+                  {stale && (
+                    <span className='text-muted-foreground'>
+                      {t('Measurement expired')}
+                    </span>
+                  )}
+                  {item.checked_at ? (
+                    <time
+                      className='text-muted-foreground tabular-nums'
+                      title={new Date(item.checked_at * 1000).toLocaleString()}
+                    >
+                      {new Date(item.checked_at * 1000).toLocaleTimeString()}
+                    </time>
+                  ) : null}
+                </div>
                 <Button
                   type='button'
-                  variant='ghost'
-                  size='icon'
+                  variant='outline'
+                  className='min-h-9 justify-self-end text-[15px]'
                   aria-label={t('Measure URL {{number}}', {
                     number: index + 1,
                   })}
-                  disabled={
-                    !props.canRefresh || refresh.isPending || status.pending
-                  }
+                  disabled={!props.canRefresh || measuring}
                   onClick={() => refresh.mutate({ node, url: item.url })}
                 >
-                  <RefreshCw className='size-3.5' />
+                  {t('Measure latency')}
                 </Button>
-              </div>
-            </div>
-            <div className='text-muted-foreground flex flex-wrap items-center gap-3 text-sm'>
-              <span>
-                {stale
-                  ? t('Measurement expired')
-                  : t(URL_STATUS_KEYS[item.status])}
-                {item.http_status ? ` · HTTP ${item.http_status}` : ''}
-              </span>
-              {preferred && (
-                <span className='text-success font-medium'>
-                  {t('Preferred on this node')}
-                </span>
-              )}
-              {recent && (
-                <span className='text-foreground font-medium'>
-                  {t('Last selected on this node')}
-                </span>
-              )}
-              {item.checked_at ? (
-                <time>
-                  {new Date(item.checked_at * 1000).toLocaleTimeString()}
-                </time>
-              ) : null}
-            </div>
-            {item.error && (
-              <p className='text-destructive text-sm break-words'>
-                {t(URL_ERROR_KEYS[item.error] || 'Probe failed')}
-              </p>
-            )}
-          </div>
-        )
-      })}
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {status?.updated_at ? (
-        <p className='text-muted-foreground text-sm'>
+        <p className='text-muted-foreground tabular-nums'>
           {t('Updated at')}{' '}
           {new Date(status.updated_at * 1000).toLocaleString()}
         </p>

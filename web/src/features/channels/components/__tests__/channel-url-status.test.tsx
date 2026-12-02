@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -26,6 +27,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import {
   ChannelURLStatusButton,
   ChannelURLStatusPanel,
+  ChannelURLStatusProvider,
 } from '../channel-url-status'
 
 const checkedAt = Math.floor(Date.now() / 1000)
@@ -58,7 +60,9 @@ function Fixture(props: { children: React.ReactNode }) {
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   })
   return (
-    <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <ChannelURLStatusProvider>{props.children}</ChannelURLStatusProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -165,7 +169,7 @@ test('pending probe polls cached status only while the panel stays mounted', asy
     await vi.advanceTimersByTimeAsync(1)
   })
   expect(screen.getByText('12 ms')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Measure latency' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Measuring…' })).toBeDisabled()
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1100)
   })
@@ -189,7 +193,9 @@ test('offline node failure is visible and can be retried without probing upstrea
   )
   expect(await screen.findByRole('alert')).toHaveTextContent('Node is offline')
   expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Measure latency' })).toBeDisabled()
+  expect(
+    screen.getByRole('button', { name: 'Measure all URLs' })
+  ).toBeDisabled()
   expect(post).not.toHaveBeenCalled()
 })
 
@@ -203,6 +209,8 @@ test('expired measurements and probe failures use readable status text', async (
           {
             ...snapshot.urls[0],
             checked_at: checkedAt - 181,
+            status: 'unreachable',
+            latency_ms: 3000,
             error: 'dns_failed',
           },
         ],
@@ -216,5 +224,42 @@ test('expired measurements and probe failures use readable status text', async (
   )
   expect(await screen.findByText('Measurement expired')).toBeVisible()
   expect(screen.getByText('DNS lookup failed')).toBeVisible()
+  expect(screen.queryByText('3000 ms')).not.toBeInTheDocument()
+  expect(screen.getByText('—')).toBeVisible()
   expect(screen.queryByText('dns_failed')).not.toBeInTheDocument()
+})
+
+test('an offline remote node keeps the selector available without displaying local measurements', async () => {
+  const user = userEvent.setup()
+  const local = {
+    ...snapshot,
+    nodes: [
+      ...snapshot.nodes,
+      { id: 'sh', name: 'Shanghai', current: false, online: true },
+    ],
+  }
+  vi.spyOn(api, 'get').mockImplementation(async (_path, config) => {
+    if (config?.params?.node === 'sh') throw new Error('Remote unavailable')
+    return { data: { success: true, data: local } }
+  })
+  const post = vi.spyOn(api, 'post')
+  render(
+    <Fixture>
+      <ChannelURLStatusPanel channelId={42} canRefresh />
+    </Fixture>
+  )
+  await screen.findByText('12 ms')
+  await user.click(screen.getByRole('combobox', { name: 'Service node' }))
+  await user.click(await screen.findByRole('option', { name: 'Shanghai' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Remote unavailable'
+  )
+  expect(screen.queryByText('12 ms')).not.toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: 'Measure all URLs' })
+  ).toBeDisabled()
+  await user.click(screen.getByRole('combobox', { name: 'Service node' }))
+  await user.click(await screen.findByRole('option', { name: /Hong Kong/ }))
+  expect(await screen.findByText('12 ms')).toBeVisible()
+  expect(post).not.toHaveBeenCalled()
 })

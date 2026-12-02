@@ -37,6 +37,12 @@ import {
   stringifyAdvancedCustomConfig,
   validateAdvancedCustomConfig,
 } from './advanced-custom'
+import {
+  isValidChannelURL,
+  MAX_CHANNEL_URLS,
+  MULTI_URL_CHANNEL_TYPES,
+  normalizeChannelURL,
+} from './channel-urls'
 import { supportsResponsesWebSocket } from './responses-websocket'
 
 // ============================================================================
@@ -264,6 +270,11 @@ export const channelFormSchema = z
     name: z.string().min(1, ERROR_MESSAGES.REQUIRED_NAME),
     type: z.number().min(0, ERROR_MESSAGES.REQUIRED_TYPE),
     base_url: z.string().optional(),
+    base_urls: z
+      .array(z.object({ url: z.string() }))
+      .max(MAX_CHANNEL_URLS - 1, 'A channel supports at most 16 URLs.')
+      .optional(),
+    base_url_strategy: z.enum(['random', 'round_robin', 'latency']).optional(),
     task_plugin_key: z.string().optional(),
     key: z.string(),
     openai_organization: z.string().optional(),
@@ -382,6 +393,33 @@ export const channelFormSchema = z
     upstream_model_update_ignored_models: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    if (data.base_urls?.length && MULTI_URL_CHANNEL_TYPES.has(data.type)) {
+      const seen = new Set<string>()
+      const urls = [
+        data.base_url || '',
+        ...data.base_urls.map((row) => row.url),
+      ]
+      urls.forEach((value, index) => {
+        const url = normalizeChannelURL(value)
+        const path =
+          index === 0 ? ['base_url'] : ['base_urls', index - 1, 'url']
+        if (!isValidChannelURL(url)) {
+          ctx.addIssue({
+            code: 'custom',
+            path,
+            message:
+              'Enter an HTTP(S) URL without credentials, query parameters or fragments.',
+          })
+        } else if (seen.has(url)) {
+          ctx.addIssue({
+            code: 'custom',
+            path,
+            message: 'Channel URLs must be unique.',
+          })
+        }
+        seen.add(url)
+      })
+    }
     const mappingSources = new Set<string>()
     data.reasoning_effort_mapping?.forEach((row, index) => {
       if (mappingSources.has(row.from)) {
@@ -522,6 +560,8 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   name: '',
   type: 1,
   base_url: '',
+  base_urls: [],
+  base_url_strategy: 'random',
   task_plugin_key: '',
   key: '',
   openai_organization: '',
@@ -603,6 +643,8 @@ export function transformChannelToFormDefaults(
 ): ChannelFormValues {
   // Parse channel extra settings from setting field
   let extraSettings = {
+    base_urls: [] as { url: string }[],
+    base_url_strategy: 'random' as 'random' | 'round_robin' | 'latency',
     channel_schedule: {
       timezone: DEFAULT_CHANNEL_SCHEDULE_TIMEZONE,
       periods: [],
@@ -640,6 +682,16 @@ export function transformChannelToFormDefaults(
         ).map(([from, to]) => ({ from, to }))
       }
       extraSettings = {
+        base_urls: Array.isArray(parsed.base_urls)
+          ? parsed.base_urls
+              .filter((url: unknown): url is string => typeof url === 'string')
+              .map((url: string) => ({ url }))
+          : [],
+        base_url_strategy: ['random', 'round_robin', 'latency'].includes(
+          parsed.base_url_strategy
+        )
+          ? parsed.base_url_strategy
+          : 'random',
         channel_schedule:
           parsed.channel_schedule &&
           typeof parsed.channel_schedule === 'object' &&
@@ -808,6 +860,15 @@ export function transformChannelToFormDefaults(
  */
 export function buildSettingJSON(formData: ChannelFormValues): string {
   const settingObj: Record<string, unknown> = {
+    // Keep single-URL channels on the original fast path with no routing state.
+    base_urls:
+      MULTI_URL_CHANNEL_TYPES.has(formData.type) && formData.base_urls?.length
+        ? formData.base_urls.map((row) => normalizeChannelURL(row.url))
+        : undefined,
+    base_url_strategy:
+      MULTI_URL_CHANNEL_TYPES.has(formData.type) && formData.base_urls?.length
+        ? formData.base_url_strategy || 'random'
+        : undefined,
     // Empty periods remove the restriction instead of persisting a blank rule.
     channel_schedule: formData.channel_schedule?.periods.length
       ? {

@@ -135,9 +135,12 @@ type TaskPrivateData struct {
 }
 
 type TaskExecutionSnapshot struct {
-	RequestID   string              `json:"request_id,omitempty"`
-	RequestPath string              `json:"request_path,omitempty"`
-	TaskPlugin  *TaskPluginSnapshot `json:"task_plugin,omitempty"`
+	RequestID   string `json:"request_id,omitempty"`
+	RequestPath string `json:"request_path,omitempty"`
+	// BaseURL is set only for multi-endpoint submissions so later task
+	// operations remain on the endpoint that accepted the original request.
+	BaseURL    string              `json:"base_url,omitempty"`
+	TaskPlugin *TaskPluginSnapshot `json:"task_plugin,omitempty"`
 }
 
 // TaskPluginSnapshot contains credential-free identity only. Plugin source,
@@ -208,6 +211,21 @@ func (p TaskPrivateData) ResolveChannelKey(channel *Channel) string {
 		return ""
 	}
 	return key
+}
+
+// ResolveBaseURL keeps asynchronous work on its submitting endpoint. Legacy
+// and single-endpoint tasks retain the channel's existing fallback behavior.
+func (t *Task) ResolveBaseURL(channel *Channel) string {
+	if t != nil && t.PrivateData.Execution != nil && t.PrivateData.Execution.BaseURL != "" {
+		return t.PrivateData.Execution.BaseURL
+	}
+	if channel == nil {
+		return ""
+	}
+	if baseURL := channel.GetBaseURL(); baseURL != "" {
+		return baseURL
+	}
+	return constant.GetChannelBaseURL(channel.Type)
 }
 
 // GenerateTaskID 生成对外暴露的 task_xxxx 格式 ID

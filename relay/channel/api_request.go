@@ -12,6 +12,7 @@ import (
 	"time"
 
 	common2 "github.com/QuantumNous/new-api/common"
+	appconstant "github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/constant"
@@ -422,7 +423,24 @@ func DoWssRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	if apiErr := AcquireChannelRPM(c, info); apiErr != nil {
 		return nil, apiErr
 	}
+	multiURL := common2.GetContextKeyBool(c, appconstant.ContextKeyChannelMultiURL)
+	var started time.Time
+	if multiURL {
+		started = time.Now()
+	}
 	targetConn, resp, err := dialer.DialContext(c.Request.Context(), fullRequestURL, targetHeader)
+	if multiURL && c.Request.Context().Err() == nil {
+		statusCode := 0
+		transportErr := err
+		if resp != nil {
+			statusCode = resp.StatusCode
+			// A rejected upgrade is an upstream HTTP response, rather than a
+			// broken route. It retains ordinary authentication/status handling.
+			transportErr = nil
+		}
+		common2.SetContextKey(c, appconstant.ContextKeyChannelEndpointTransportFailure, transportErr != nil)
+		service.ReportChannelEndpointResult(info.ChannelId, common2.GetContextKeyString(c, appconstant.ContextKeyChannelBaseUrl), time.Since(started), statusCode, transportErr)
+	}
 	if err != nil {
 		statusCode := http.StatusInternalServerError
 		if resp != nil {
@@ -641,7 +659,22 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 			}()
 		}
 	}
+	multiURL := c != nil && common2.GetContextKeyBool(c, appconstant.ContextKeyChannelMultiURL)
+	var started time.Time
+	if multiURL {
+		started = time.Now()
+	}
 	resp, err := client.Do(req)
+	if multiURL && (c.Request == nil || c.Request.Context().Err() == nil) {
+		statusCode := 0
+		if resp != nil {
+			statusCode = resp.StatusCode
+		}
+		common2.SetContextKey(c, appconstant.ContextKeyChannelEndpointTransportFailure, err != nil && resp == nil)
+		// Business responses remain ordinary channel results. The endpoint
+		// runtime penalizes transport failures only, without replaying a request.
+		service.ReportChannelEndpointResult(info.ChannelId, common2.GetContextKeyString(c, appconstant.ContextKeyChannelBaseUrl), time.Since(started), statusCode, err)
+	}
 	if err != nil {
 		if info.IsStream && info.IsFirstResponseTimedOut() {
 			logger.LogError(c, "upstream first response timeout")

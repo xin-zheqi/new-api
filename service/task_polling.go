@@ -228,9 +228,19 @@ func UpdateBatchTasks(ctx context.Context, adaptor BatchTaskPollingAdaptor, task
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		err := updateBatchTasks(ctx, adaptor, channelId, taskIds, taskM)
-		if err != nil {
-			logger.LogError(ctx, fmt.Sprintf("渠道 #%d 更新异步任务失败: %s", channelId, err.Error()))
+		// One channel may have accepted tasks through different endpoints.
+		// Batch only tasks with the same immutable endpoint snapshot.
+		endpointTasks := make(map[string][]string)
+		for _, taskID := range taskIds {
+			if task := taskM[taskID]; task != nil {
+				endpoint := task.ResolveBaseURL(nil)
+				endpointTasks[endpoint] = append(endpointTasks[endpoint], taskID)
+			}
+		}
+		for _, endpointTaskIDs := range endpointTasks {
+			if err := updateBatchTasks(ctx, adaptor, channelId, endpointTaskIDs, taskM); err != nil {
+				logger.LogError(ctx, fmt.Sprintf("渠道 #%d 更新异步任务失败: %s", channelId, err.Error()))
+			}
 		}
 	}
 	return nil
@@ -265,16 +275,16 @@ func updateBatchTasks(ctx context.Context, adaptor BatchTaskPollingAdaptor, chan
 		return err
 	}
 	proxy := ch.GetSetting().Proxy
-	baseURL := ch.GetBaseURL()
-	if baseURL == "" {
-		baseURL = constant.GetChannelBaseURL(ch.Type)
-	}
 	tasks := make([]*model.Task, 0, len(taskIds))
 	for _, upstreamID := range taskIds {
 		if task := taskM[upstreamID]; task != nil {
 			tasks = append(tasks, task)
 		}
 	}
+	if len(tasks) == 0 {
+		return nil
+	}
+	baseURL := tasks[0].ResolveBaseURL(ch)
 	info := &relaycommon.RelayInfo{}
 	info.ChannelMeta = &relaycommon.ChannelMeta{ChannelBaseUrl: baseURL}
 	info.ApiKey = ch.Key
@@ -441,12 +451,6 @@ func updateVideoTasks(ctx context.Context, platform constant.TaskPlatform, chann
 	if adaptor == nil {
 		return fmt.Errorf("video adaptor not found")
 	}
-	info := &relaycommon.RelayInfo{}
-	info.ChannelMeta = &relaycommon.ChannelMeta{
-		ChannelBaseUrl: cacheGetChannel.GetBaseURL(),
-	}
-	info.ApiKey = cacheGetChannel.Key
-	adaptor.Init(info)
 	disablePollingSleep := cacheGetChannel.GetOtherSettings().DisableTaskPollingSleep
 	for i, taskId := range taskIds {
 		if ctx.Err() != nil {
@@ -473,10 +477,6 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	baseURL := constant.GetChannelBaseURL(ch.Type)
-	if ch.GetBaseURL() != "" {
-		baseURL = ch.GetBaseURL()
-	}
 	proxy := ch.GetSetting().Proxy
 
 	task := taskM[taskId]
@@ -488,6 +488,11 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if key == "" {
 		return fmt.Errorf("channel key is unavailable for task %s", taskId)
 	}
+	baseURL := task.ResolveBaseURL(ch)
+	adaptor.Init(&relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
+		ChannelBaseUrl: baseURL,
+		ApiKey:         key,
+	}})
 	snap := task.Snapshot()
 	resp, err := adaptor.FetchTask(baseURL, key, task, proxy)
 	if err != nil {

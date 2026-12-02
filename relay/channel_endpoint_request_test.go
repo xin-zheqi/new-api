@@ -1,0 +1,140 @@
+package relay
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
+	relaychannel "github.com/QuantumNous/new-api/relay/channel"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func newEndpointTransportServer(t *testing.T, name string, requests chan<- string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if websocket.IsWebSocketUpgrade(r) {
+			upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+			conn, err := upgrader.Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			requests <- name + "/websocket"
+			_ = conn.Close()
+			return
+		}
+		requests <- name + "/http"
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestSelectedChannelEndpointStaysFixedAcrossTransportConstruction(t *testing.T) {
+	requests := make(chan string, 4)
+	first := newEndpointTransportServer(t, "first", requests)
+	second := newEndpointTransportServer(t, "second", requests)
+	primary := first.URL
+	channel := &model.Channel{Id: 920104, Type: constant.ChannelTypeOpenAI, BaseURL: &primary, Key: "test-key"}
+	channel.SetSetting(dto.ChannelSettings{BaseURLs: []string{second.URL}, BaseURLStrategy: dto.BaseURLStrategyRoundRobin})
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	require.Nil(t, middleware.SetupContextForSelectedChannel(c, channel, "model"))
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
+	selectedURL := common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl)
+	selectedName := "first"
+	if selectedURL == second.URL {
+		selectedName = "second"
+	}
+	info := &relaycommon.RelayInfo{RequestURLPath: "/v1/responses", UpstreamHTTPClient: first.Client()}
+	info.InitChannelMeta(c)
+	adaptor := GetAdaptor(constant.APITypeOpenAI)
+	adaptor.Init(info)
+	firstURL, err := adaptor.GetRequestURL(info)
+	require.NoError(t, err)
+	repeatedURL, err := adaptor.GetRequestURL(info)
+	require.NoError(t, err)
+	assert.Equal(t, firstURL, repeatedURL)
+
+	response, err := relaychannel.DoApiRequest(adaptor, c, info, strings.NewReader(`{}`))
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	assert.Equal(t, selectedName+"/http", <-requests)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+	connection, err := relaychannel.DoWssRequest(adaptor, c, info, nil)
+	require.NoError(t, err)
+	require.NoError(t, connection.Close())
+	assert.Equal(t, selectedName+"/websocket", <-requests)
+	assert.Equal(t, selectedURL, common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl))
+
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
+	assert.NotEqual(t, selectedURL, common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl), "building/sending transports must not consume another round-robin turn")
+}
+
+func TestWebSocketHTTPRejectionDoesNotPenalizeEndpoint(t *testing.T) {
+	reject := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(reject.Close)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(other.Close)
+	primary := reject.URL
+	channel := &model.Channel{Id: 920106, Type: constant.ChannelTypeOpenAI, BaseURL: &primary, Key: "test-key"}
+	channel.SetSetting(dto.ChannelSettings{BaseURLs: []string{other.URL}, BaseURLStrategy: dto.BaseURLStrategyRoundRobin})
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+	require.Nil(t, middleware.SetupContextForSelectedChannel(c, channel, "model"))
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
+	selected := common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl)
+	info := &relaycommon.RelayInfo{RequestURLPath: "/v1/responses"}
+	info.InitChannelMeta(c)
+	adaptor := GetAdaptor(constant.APITypeOpenAI)
+	adaptor.Init(info)
+	connection, err := relaychannel.DoWssRequest(adaptor, c, info, nil)
+	require.Error(t, err)
+	assert.Nil(t, connection)
+	assert.False(t, common.GetContextKeyBool(c, constant.ContextKeyChannelEndpointTransportFailure))
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
+	assert.NotEqual(t, selected, common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl))
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
+	assert.Equal(t, selected, common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl), "an HTTP rejection must not cool down the working route")
+}
+
+func TestHTTPTransportFailureMarksOnlySelectedEndpoint(t *testing.T) {
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	primary := closed.URL
+	closed.Close()
+	working := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(working.Close)
+	channel := &model.Channel{Id: 920107, Type: constant.ChannelTypeOpenAI, BaseURL: &primary, Key: "test-key"}
+	channel.SetSetting(dto.ChannelSettings{BaseURLs: []string{working.URL}, BaseURLStrategy: dto.BaseURLStrategyRoundRobin})
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	require.Nil(t, middleware.SetupContextForSelectedChannel(c, channel, "model"))
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, primary))
+	info := &relaycommon.RelayInfo{RequestURLPath: "/v1/responses", UpstreamHTTPClient: working.Client()}
+	info.InitChannelMeta(c)
+	adaptor := GetAdaptor(constant.APITypeOpenAI)
+	adaptor.Init(info)
+	response, err := relaychannel.DoApiRequest(adaptor, c, info, strings.NewReader(`{}`))
+	require.Error(t, err)
+	assert.Nil(t, response)
+	assert.True(t, common.GetContextKeyBool(c, constant.ContextKeyChannelEndpointTransportFailure))
+	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
+	assert.Equal(t, working.URL, common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl))
+	assert.False(t, common.GetContextKeyBool(c, constant.ContextKeyChannelEndpointTransportFailure), "a later attempt must not inherit the previous route's health classification")
+}

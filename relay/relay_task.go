@@ -94,6 +94,11 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 		return service.TaskErrorWrapperLocal(errors.New("the channel of the origin task is disabled"), "task_channel_disable", http.StatusBadRequest)
 	}
 	info.LockedChannel = ch
+	info.OriginTaskBaseURL = originTask.ResolveBaseURL(ch)
+	info.OriginTaskMultiURL = false
+	if execution := originTask.PrivateData.Execution; execution != nil {
+		info.OriginTaskMultiURL = execution.BaseURL != ""
+	}
 
 	if originTask.ChannelId != info.ChannelId {
 		key, _, newAPIError := ch.GetNextEnabledKey()
@@ -512,10 +517,7 @@ func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
 		return nil
 	}
 
-	baseURL := constant.GetChannelBaseURL(channelModel.Type)
-	if channelModel.GetBaseURL() != "" {
-		baseURL = channelModel.GetBaseURL()
-	}
+	baseURL := task.ResolveBaseURL(channelModel)
 	proxy := channelModel.GetSetting().Proxy
 	adaptor := GetTaskAdaptor(constant.TaskPlatform(strconv.Itoa(channelModel.Type)))
 	if adaptor == nil {

@@ -173,6 +173,7 @@ import {
   validateModelMappingJson,
   hasAdvancedSettingsErrors,
 } from '../../lib'
+import { MULTI_URL_CHANNEL_TYPES } from '../../lib/channel-urls'
 import {
   collectInvalidStatusCodeEntries,
   collectNewDisallowedStatusCodeRedirects,
@@ -180,6 +181,8 @@ import {
 import type { Channel } from '../../types'
 import { ChannelRpmSetting } from '../channel-rpm-setting'
 import { ChannelScheduleSetting } from '../channel-schedule-setting'
+import { ChannelURLSetting } from '../channel-url-setting'
+import { ChannelURLStatusButton } from '../channel-url-status'
 import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
 import { FetchModelsDialog } from '../dialogs/fetch-models-dialog'
@@ -2933,6 +2936,20 @@ export function ChannelMutateDrawer({
                                 )}
                               />
                             )}
+
+                            {MULTI_URL_CHANNEL_TYPES.has(currentType) &&
+                              canEditSensitive && (
+                                <>
+                                  <ChannelURLSetting
+                                    disabled={sensitiveLocked}
+                                  />
+                                  {currentRow && (
+                                    <ChannelURLStatusButton
+                                      channel={currentRow}
+                                    />
+                                  )}
+                                </>
+                              )}
 
                             {currentType === CHANNEL_TYPE_ADVANCED_CUSTOM && (
                               <FormField

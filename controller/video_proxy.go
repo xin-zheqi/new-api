@@ -164,10 +164,7 @@ func VideoProxy(c *gin.Context) {
 				})
 				return
 			}
-			baseURL := strings.TrimRight(strings.TrimSpace(channel.GetBaseURL()), "/")
-			if baseURL == "" {
-				baseURL = strings.TrimRight(constant.ChannelBaseURLs[channel.Type], "/")
-			}
+			baseURL := strings.TrimRight(strings.TrimSpace(task.ResolveBaseURL(channel)), "/")
 			descriptor = &relaychannel.TaskContentRequest{
 				URL:     fmt.Sprintf("%s/v1/videos/%s/content", baseURL, url.PathEscape(upstreamTaskID)),
 				Method:  c.Request.Method,

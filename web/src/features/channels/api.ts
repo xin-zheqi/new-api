@@ -50,6 +50,61 @@ const channelActionConfig = (
   skipErrorHandler: true,
 })
 
+export interface ChannelURLStatus {
+  node: string
+  strategy: 'random' | 'round_robin' | 'latency'
+  preferred_url?: string
+  last_used_url?: string
+  pending: boolean
+  updated_at: number
+  urls: {
+    url: string
+    latency_ms?: number
+    status:
+      | 'unknown'
+      | 'reachable'
+      | 'blocked'
+      | 'server_error'
+      | 'unreachable'
+      | 'redirect'
+    http_status?: number
+    checked_at?: number
+    error?: string
+  }[]
+  nodes: { id: string; name: string; current: boolean; online: boolean }[]
+}
+
+export async function getChannelURLStatus(
+  id: number,
+  node?: string,
+  signal?: AbortSignal
+): Promise<ChannelURLStatus> {
+  const response = await api.get<{ success: boolean; data: ChannelURLStatus }>(
+    `/api/channel/${id}/endpoints`,
+    {
+      params: node ? { node } : undefined,
+      disableDuplicate: true,
+      // Cancellation belongs to the panel lifecycle; errors render inside it.
+      skipErrorHandler: true,
+      skipBusinessError: true,
+      signal,
+    }
+  )
+  return requireServerSuccess(response.data).data
+}
+
+export async function refreshChannelURLs(
+  id: number,
+  node?: string,
+  url?: string
+): Promise<ChannelURLStatus> {
+  const response = await api.post<{ success: boolean; data: ChannelURLStatus }>(
+    `/api/channel/${id}/endpoints/refresh`,
+    { ...(node ? { node } : {}), ...(url ? { url } : {}) }
+  )
+  return requireServerSuccess(response.data).data
+}
+
 export async function getChannelPriorityOrder(): Promise<PriorityOrder> {
   const response = await api.get<{ success: boolean; data: PriorityOrder }>(
     '/api/channel/priority/order',

@@ -50,6 +50,9 @@ func TestChannelBaseURLsDatabaseMatrix(t *testing.T) {
 			})
 			originalDB := DB
 			DB = db
+			previousDialect := common.MainDatabaseType()
+			common.SetMainDatabaseType(common.DatabaseType(dialect))
+			t.Cleanup(func() { common.SetMainDatabaseType(previousDialect) })
 			t.Cleanup(func() { DB = originalDB })
 			require.NoError(t, db.AutoMigrate(&Channel{}, &Task{}))
 			query := "SELECT version()"
@@ -99,6 +102,22 @@ func TestChannelBaseURLsDatabaseMatrix(t *testing.T) {
 			var freshLoaded Channel
 			require.NoError(t, db.First(&freshLoaded, fresh.Id).Error)
 			assert.Equal(t, fresh.GetBaseURLs(), freshLoaded.GetBaseURLs())
+			// A strategy edit must round-trip even fields from a newer gateway version.
+			raw := `{"base_urls":["https://second.example"],"future_option":9007199254740993,"proxy":"http://localhost:8181","base_url_strategy":"round_robin"}`
+			require.NoError(t, db.Model(&fresh).UpdateColumn("setting", raw).Error)
+			require.NoError(t, UpdateChannelURLStrategy(context.Background(), fresh.Id, "latency"))
+			require.NoError(t, db.First(&freshLoaded, fresh.Id).Error)
+			assert.Contains(t, *freshLoaded.Setting, `"future_option":9007199254740993`)
+			assert.Equal(t, "latency", freshLoaded.GetSetting().BaseURLStrategy)
+			assert.Equal(t, "http://localhost:8181", freshLoaded.GetSetting().Proxy)
+			require.NoError(t, db.Model(&fresh).UpdateColumn("other_info", `{"source":"ionet"}`).Error)
+			require.Error(t, UpdateChannelURLStrategy(context.Background(), fresh.Id, "random"))
+			assert.Equal(t, fresh.Key, freshLoaded.Key)
+			assert.Equal(t, fresh.GetBaseURLs(), freshLoaded.GetBaseURLs())
+			require.Error(t, UpdateChannelURLStrategy(context.Background(), fresh.Id, "fastest"))
+			require.Error(t, UpdateChannelURLStrategy(context.Background(), legacy.Id, "random"))
+			require.NoError(t, db.First(&freshLoaded, fresh.Id).Error)
+			assert.Equal(t, "latency", freshLoaded.GetSetting().BaseURLStrategy)
 			disabled := Channel{Name: "disabled-channel", Type: fresh.Type, Status: common.ChannelStatusManuallyDisabled, Key: "hidden-disabled-key", BaseURL: fresh.BaseURL, Setting: fresh.Setting}
 			require.NoError(t, db.Create(&disabled).Error)
 			second := Channel{Name: "another-enabled-channel", Type: fresh.Type, Status: common.ChannelStatusEnabled, Key: "hidden-enabled-key", BaseURL: fresh.BaseURL, Setting: fresh.Setting}

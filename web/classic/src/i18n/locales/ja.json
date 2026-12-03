@@ -4584,6 +4584,9 @@
     "Probe failed": "計測失敗",
     "Measurement expired": "計測結果の有効期限切れ",
     "Measure all URLs": "すべて計測",
-    "Measuring…": "計測中…"
+    "Measuring…": "計測中…",
+    "Base URL": "ベースURL",
+    "Latency": "レイテンシ",
+    "Last checked": "最終確認"
   }
 }

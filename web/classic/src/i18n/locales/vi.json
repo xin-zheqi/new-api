@@ -5146,6 +5146,9 @@
     "Probe failed": "Đo độ trễ thất bại",
     "Measurement expired": "Kết quả đo đã hết hạn",
     "Measure all URLs": "Đo tất cả",
-    "Measuring…": "Đang đo…"
+    "Measuring…": "Đang đo…",
+    "Base URL": "URL cơ sở",
+    "Latency": "Độ trễ",
+    "Last checked": "Kiểm tra lần cuối"
   }
 }

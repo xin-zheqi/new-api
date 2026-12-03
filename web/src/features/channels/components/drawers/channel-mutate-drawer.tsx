@@ -2948,7 +2948,15 @@ export function ChannelMutateDrawer({
                                   />
                                   {currentRow && (
                                     // Nest this dialog in the sheet so Escape restores the unsaved form.
-                                    <ChannelURLStatusProvider>
+                                    <ChannelURLStatusProvider
+                                      onStrategySaved={(value) =>
+                                        form.setValue(
+                                          'base_url_strategy',
+                                          value,
+                                          { shouldDirty: true }
+                                        )
+                                      }
+                                    >
                                       <ChannelURLStatusButton
                                         channel={currentRow}
                                       />

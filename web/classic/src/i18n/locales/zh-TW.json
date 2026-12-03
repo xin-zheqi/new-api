@@ -4616,6 +4616,9 @@
     "Probe failed": "檢測失敗",
     "Measurement expired": "檢測結果已過期",
     "Measure all URLs": "全部測速",
-    "Measuring…": "測速中…"
+    "Measuring…": "測速中…",
+    "Base URL": "API 地址",
+    "Latency": "延遲",
+    "Last checked": "最近檢查"
   }
 }

@@ -1,0 +1,434 @@
+/* Both channel managers use these controls. Theme only this feature; the
+   editor and the channel list also use the small, secondary action style. */
+.route-controls,
+.route-action,
+.route-dialog-title {
+  --route-text: #202e40;
+  --route-muted: #526275;
+  --route-surface: #ffffff;
+  --route-fill: #eef2f6;
+  --route-edge: #c1cbd6;
+  --route-line: #dce2e8;
+  --route-hover: #e0e8f1;
+  --route-accent: #24588c;
+  --route-on-accent: #ffffff;
+  --route-active: #e4edf8;
+  --route-good: #176344;
+  --route-good-bg: #e0f1e8;
+  --route-caution: #865600;
+  --route-danger: #9f333b;
+  --route-alert: #fff1f1;
+}
+:is(.dark, [theme-mode='dark'], [data-theme='dark'])
+  :is(.route-controls, .route-action, .route-dialog-title) {
+  --route-text: #e8edf3;
+  --route-muted: #afbdce;
+  --route-surface: #202833;
+  --route-fill: #2a3542;
+  --route-edge: #536271;
+  --route-line: #384451;
+  --route-hover: #364556;
+  --route-accent: #a6caff;
+  --route-on-accent: #10263f;
+  --route-active: #2e435b;
+  --route-good: #91dab5;
+  --route-good-bg: #213e33;
+  --route-caution: #e8ba70;
+  --route-danger: #ffacb1;
+  --route-alert: #3b282d;
+}
+.route-dialog-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.8rem;
+  color: var(--route-text);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.route-channel-name {
+  border-inline-start: 1px solid var(--route-edge);
+  padding-inline-start: 0.8rem;
+  color: var(--route-muted);
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.route-controls {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  color: var(--route-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.route-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--route-text);
+  line-height: 1.45;
+}
+button.route-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0.34rem 0.8rem;
+  border: 1px solid var(--route-edge);
+  border-radius: 6px;
+  background: var(--route-fill);
+  color: var(--route-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+button.route-action:enabled:hover {
+  background: var(--route-hover);
+  border-color: var(--route-muted);
+}
+button.route-action:focus-visible {
+  outline: 2px solid var(--route-accent);
+  outline-offset: 2px;
+}
+button.route-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+button.route-primary {
+  background: var(--route-accent);
+  color: var(--route-on-accent);
+  border-color: var(--route-accent);
+}
+button.route-primary:enabled:hover {
+  color: var(--route-on-accent);
+  background: color-mix(
+    in srgb,
+    var(--route-accent) 90%,
+    var(--route-on-accent)
+  );
+  border-color: var(--route-accent);
+}
+.route-configbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'policy node tools';
+  align-items: end;
+  gap: 12px 24px;
+}
+.route-policy,
+.route-node-field {
+  display: grid;
+  align-content: end;
+  gap: 6px;
+  min-width: 0;
+}
+.route-policy {
+  grid-area: policy;
+}
+.route-node-field {
+  grid-area: node;
+}
+.route-policy > strong,
+.route-node-name {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.route-switch {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  max-width: 100%;
+  border: 1px solid var(--route-line);
+  border-radius: 8px;
+  background: var(--route-fill);
+}
+.route-switch .route-action {
+  flex: 1;
+  min-height: 34px;
+  padding-inline: 15px;
+  white-space: nowrap;
+  border-color: transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--route-muted);
+}
+.route-switch .route-action[aria-pressed='true'] {
+  background: var(--route-surface);
+  color: var(--route-accent);
+  border-color: var(--route-edge);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+}
+.route-switch .route-action[aria-pressed='true']:enabled:hover {
+  background: var(--route-active);
+}
+.route-node-field .route-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 19rem;
+}
+.route-node-name {
+  font-size: 16px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.route-tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 8px;
+}
+.route-results {
+  min-width: 0;
+}
+.route-table {
+  border-spacing: 0;
+  border-collapse: separate;
+  width: 100%;
+  table-layout: fixed;
+  color: var(--route-text);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.route-table th,
+.route-table td {
+  padding: 13px 12px;
+  text-align: start;
+  vertical-align: middle;
+}
+.route-mobile-caption {
+  display: none;
+}
+.route-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--route-muted);
+  background: var(--route-fill);
+  padding-block: 9px;
+  font-weight: 550;
+}
+.route-table thead th:first-child {
+  width: 41%;
+  border-start-start-radius: 6px;
+}
+.route-table thead th:nth-child(2) {
+  width: 17%;
+}
+.route-table thead th:nth-child(3) {
+  width: 12%;
+}
+.route-table thead th:nth-child(4) {
+  width: 19%;
+}
+.route-table thead th:last-child {
+  width: 11%;
+  border-start-end-radius: 6px;
+}
+.route-table tbody :is(th, td) {
+  border-bottom: 1px solid var(--route-line);
+}
+.route-table :is(.route-command, .route-latency, .route-numeric) {
+  text-align: end;
+}
+.route-address {
+  display: block;
+  text-align: start;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  font-weight: 570;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.route-choice {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--route-active);
+  color: var(--route-accent);
+  font-weight: 550;
+}
+.route-choice[data-preferred] {
+  background: var(--route-good-bg);
+  color: var(--route-good);
+}
+.route-choice[data-preferred]::before {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: -2px 8px 0 2px;
+}
+.route-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.route-state::before {
+  content: '';
+  position: relative;
+  top: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.route-state[data-state='reachable'] {
+  color: var(--route-good);
+}
+.route-state:is([data-state='blocked'], [data-state='redirect']) {
+  color: var(--route-caution);
+}
+.route-state:is([data-state='server_error'], [data-state='unreachable']) {
+  color: var(--route-danger);
+}
+.route-state[data-state='unknown'],
+.route-time,
+.route-http,
+.route-expired,
+.route-updated {
+  color: var(--route-muted);
+}
+.route-http,
+.route-expired {
+  display: block;
+  margin-top: 2px;
+}
+.route-time,
+.route-http,
+.route-updated,
+.route-latency {
+  font-variant-numeric: tabular-nums;
+}
+.route-latency strong {
+  font-weight: 500;
+  color: var(--route-muted);
+  white-space: nowrap;
+}
+.route-latency strong[data-measured] {
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--route-text);
+}
+.route-measure {
+  min-width: 58px;
+}
+.route-updated {
+  margin: -4px 0 0;
+}
+.route-error {
+  padding: 10px 12px;
+  background: var(--route-alert);
+  color: var(--route-danger);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 720px) {
+  .route-configbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'policy node' 'tools tools';
+    gap: 10px 16px;
+  }
+}
+@container (max-width: 645px) {
+  .route-mobile-caption {
+    display: inline;
+  }
+  .route-time-empty {
+    display: none;
+  }
+  .route-table,
+  .route-table tbody {
+    display: block;
+  }
+  /* Keep the column names accessible; a phone row groups the same five cells. */
+  .route-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .route-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    grid-template-areas: 'endpoint endpoint' 'state latency' 'time action';
+    gap: 6px 12px;
+    padding: 13px 2px;
+    border-bottom: 1px solid var(--route-line);
+  }
+  .route-table tbody tr:first-child {
+    border-top: 1px solid var(--route-line);
+  }
+  .route-table tbody :is(th, td) {
+    border: 0;
+    padding: 0;
+  }
+  .route-endpoint {
+    grid-area: endpoint;
+  }
+  .route-observation {
+    grid-area: state;
+  }
+  .route-latency {
+    grid-area: latency;
+  }
+  .route-time {
+    grid-area: time;
+  }
+  .route-command {
+    grid-area: action;
+  }
+  .route-http {
+    display: inline-block;
+    margin-inline-start: 8px;
+  }
+  .route-measure {
+    min-height: 40px;
+  }
+}
+@container (max-width: 450px) {
+  .route-configbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'policy' 'node' 'tools';
+  }
+  .route-node-field .route-select {
+    max-width: none;
+  }
+  .route-switch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .route-switch .route-action {
+    min-height: 40px;
+    padding-inline: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .route-tools .route-action {
+    flex: 1;
+    min-height: 42px;
+  }
+  .route-table .route-measure {
+    min-height: 42px;
+  }
+}

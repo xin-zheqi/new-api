@@ -1021,7 +1021,11 @@ func (channel *Channel) ValidateSettings() error {
 	if err := channelParams.ValidateHTTPTransport(); err != nil {
 		return err
 	}
-	if err := channelParams.ValidateBaseURLs(channel.GetBaseURL()); err != nil {
+	primary := channel.GetBaseURL()
+	if len(channelParams.BaseURLs) > 0 && primary == "" {
+		primary = constant.GetChannelBaseURL(channel.Type)
+	}
+	if err := channelParams.ValidateBaseURLs(primary); err != nil {
 		return err
 	}
 	if len(channelParams.BaseURLs) > 0 && !channel.SupportsMultipleBaseURLs() {

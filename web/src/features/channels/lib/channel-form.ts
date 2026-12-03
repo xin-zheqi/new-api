@@ -396,7 +396,7 @@ export const channelFormSchema = z
     if (data.base_urls?.length && MULTI_URL_CHANNEL_TYPES.has(data.type)) {
       const seen = new Set<string>()
       const urls = [
-        data.base_url || '',
+        data.base_url || MULTI_URL_CHANNEL_TYPES.get(data.type) || '',
         ...data.base_urls.map((row) => row.url),
       ]
       urls.forEach((value, index) => {
@@ -1081,10 +1081,10 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
   return JSON.stringify(settingsObj)
 }
 
-function normalizeBaseUrl(value: string | undefined): string {
-  return String(value || '')
-    .trim()
-    .replace(/\/+$/, '')
+function primaryURLForForm(form: ChannelFormValues): string {
+  const primary = normalizeChannelURL(form.base_url || '')
+  if (primary || !form.base_urls?.length) return primary
+  return MULTI_URL_CHANNEL_TYPES.get(form.type) || ''
 }
 
 /**
@@ -1101,7 +1101,7 @@ export function transformFormDataToCreatePayload(formData: ChannelFormValues): {
   const channel: Partial<Channel> = {
     name: formData.name,
     type: formData.type,
-    base_url: normalizeBaseUrl(formData.base_url) || null,
+    base_url: primaryURLForForm(formData) || null,
     key: formData.key,
     openai_organization: formData.openai_organization || null,
     models: formData.models,
@@ -1151,7 +1151,7 @@ export function transformFormDataToUpdatePayload(
     id: channelId,
     name: formData.name,
     type: formData.type,
-    base_url: normalizeBaseUrl(formData.base_url) || null,
+    base_url: primaryURLForForm(formData) || null,
     openai_organization: formData.openai_organization || null,
     models: formData.models,
     group: formatGroups(formData.group),
@@ -1184,7 +1184,7 @@ export function transformFormDataToUpdatePayload(
   })
 
   // Send explicit empty strings for nullable fields so GORM updates can clear them.
-  payload.base_url = normalizeBaseUrl(formData.base_url) || ''
+  payload.base_url ??= ''
   payload.openai_organization = formData.openai_organization || ''
   payload.test_model = formData.test_model || ''
   payload.tag = formData.tag || ''

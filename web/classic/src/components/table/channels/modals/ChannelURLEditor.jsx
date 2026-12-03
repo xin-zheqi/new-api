@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import React, { useId } from 'react';
-import { Button, Input, Select } from '@douyinfe/semi-ui';
+import '../../../../../../shared/channel-route-controls.css';
+import { Input, Select } from '@douyinfe/semi-ui';
 import { IconDelete, IconPlus } from '@douyinfe/semi-icons';
 import { useTranslation } from 'react-i18next';
 import { CHANNEL_URL_STRATEGIES, MAX_CHANNEL_URLS } from './channelURLs';
@@ -36,16 +37,15 @@ export default function ChannelURLEditor(props) {
         <strong id={labelId} className='text-base font-semibold'>
           {t('Alternative URLs')}
         </strong>
-        <Button
-          htmlType='button'
-          style={{ fontSize: 15, minHeight: 40 }}
-          type='tertiary'
-          icon={<IconPlus aria-hidden='true' />}
+        <button
+          type='button'
+          className='route-action'
           disabled={props.disabled || urls.length >= MAX_CHANNEL_URLS - 1}
           onClick={() => props.onURLsChange([...urls, ''])}
         >
+          <IconPlus aria-hidden='true' />
           {t('Add URL')}
-        </Button>
+        </button>
       </div>
       {urls.map((url, index) => (
         <div
@@ -74,19 +74,18 @@ export default function ChannelURLEditor(props) {
               )
             }
           />
-          <Button
-            htmlType='button'
-            theme='borderless'
-            type='tertiary'
-            icon={<IconDelete />}
-            style={{ minHeight: 40, minWidth: 40 }}
+          <button
+            type='button'
+            className='route-action'
             title={t('Remove URL {{number}}', { number: index + 1 })}
             disabled={props.disabled}
             aria-label={t('Remove URL {{number}}', { number: index + 1 })}
             onClick={() =>
               props.onURLsChange(urls.filter((_, row) => row !== index))
             }
-          />
+          >
+            <IconDelete aria-hidden='true' />
+          </button>
         </div>
       ))}
       {urls.length > 0 && (

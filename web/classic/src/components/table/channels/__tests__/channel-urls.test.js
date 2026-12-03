@@ -67,3 +67,15 @@ test('single URL and unsupported provider retain the original request path', () 
     base_url_strategy: 'random',
   });
 });
+
+test('xAI keeps its official primary and saves an alternate entrance', () => {
+  expect(
+    serializeChannelURLs(48, '', ['https://alt.example/grok'], 'round_robin'),
+  ).toEqual({
+    base_urls: ['https://alt.example/grok'],
+    base_url_strategy: 'round_robin',
+  });
+  expect(() =>
+    serializeChannelURLs(48, '', ['https://api.x.ai'], 'random'),
+  ).toThrow();
+});

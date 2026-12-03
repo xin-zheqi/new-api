@@ -70,6 +70,9 @@ export default defineConfig(({ envMode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
+        // Shared UI sits outside the Classic package. Use this app's React even
+        // in its standalone Docker build, which installs only Classic dependencies.
+        react: path.dirname(require.resolve('react/package.json')),
         '@visactor/react-vchart': packageRoot('@visactor/react-vchart'),
         '@visactor/vchart': visactorRoot,
         '@visactor/vchart-semi-theme': packageRoot(

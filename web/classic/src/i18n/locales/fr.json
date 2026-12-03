@@ -4613,6 +4613,9 @@
     "Probe failed": "Mesure échouée",
     "Measurement expired": "Mesure expirée",
     "Measure all URLs": "Tout mesurer",
-    "Measuring…": "Mesure en cours…"
+    "Measuring…": "Mesure en cours…",
+    "Base URL": "URL de base",
+    "Latency": "Latence",
+    "Last checked": "Dernière vérification"
   }
 }

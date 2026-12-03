@@ -17,7 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-export const MULTI_URL_CHANNEL_TYPES = new Set([1, 14, 24, 43, 55, 59, 60])
+import { channelURLDefaults } from '../../../../shared/channel-url-providers'
+
+export const MULTI_URL_CHANNEL_TYPES = channelURLDefaults
 export const MAX_CHANNEL_URLS = 16
 export const CHANNEL_URL_STRATEGIES = {
   random: 'Random',

@@ -17,7 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-export const MULTI_URL_CHANNEL_TYPES = new Set([1, 14, 24, 43, 55, 59, 60]);
+import { channelURLDefaults } from '../../../../../../shared/channel-url-providers';
+
+export const MULTI_URL_CHANNEL_TYPES = channelURLDefaults;
 export const MAX_CHANNEL_URLS = 16;
 export const CHANNEL_URL_STRATEGIES = {
   random: 'Random',
@@ -47,8 +49,8 @@ export function serializeChannelURLs(type, primary, extras, strategy) {
   if (!MULTI_URL_CHANNEL_TYPES.has(type) || !extras?.length) return {};
   if (extras.length >= MAX_CHANNEL_URLS)
     throw new Error('A channel supports at most 16 URLs.');
-  const urls = [primary || '', ...extras].map((value) =>
-    value.trim().replace(/\/+$/, ''),
+  const urls = [primary || channelURLDefaults.get(type) || '', ...extras].map(
+    (value) => value.trim().replace(/\/+$/, ''),
   );
   const seen = new Set();
   for (const value of urls) {

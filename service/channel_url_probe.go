@@ -69,7 +69,8 @@ func runChannelURLProbeWorker(ctx context.Context) {
 func probeChannelURL(ctx context.Context, job channelURLProbeJob) {
 	state := job.state
 	channelURLs.RLock()
-	current := channelURLs.states[state.id] == state
+	live := channelURLs.states[state.id]
+	current := live != nil && live.channelURLMeasurements == state.channelURLMeasurements
 	channelURLs.RUnlock()
 	if !current {
 		return // A config change/deletion invalidates already queued work.

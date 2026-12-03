@@ -405,19 +405,11 @@ export const getChannelsColumns = ({
             <span>{text}</span>
           );
 
-        if (!passThroughEnabled && !showUpstreamUpdateTag) {
-          return (
-            <Space spacing={6}>
-              {nameNode}
-              <ChannelURLStatus channel={record} />
-            </Space>
-          );
-        }
+        if (!passThroughEnabled && !showUpstreamUpdateTag) return nameNode;
 
         return (
           <Space spacing={6} align='center'>
             {nameNode}
-            <ChannelURLStatus channel={record} />
             {passThroughEnabled && (
               <Tooltip
                 content={t(
@@ -728,6 +720,19 @@ export const getChannelsColumns = ({
           );
         }
       },
+    },
+    {
+      key: COLUMN_KEYS.URL_ROUTES,
+      title: t('URL routes'),
+      dataIndex: 'url_routes',
+      render: (_, record) =>
+        record.children === undefined && (
+          <ChannelURLStatus
+            channel={record}
+            placeholder
+            onStrategySaved={() => refresh()}
+          />
+        ),
     },
     {
       key: COLUMN_KEYS.OPERATE,

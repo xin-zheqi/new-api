@@ -71,7 +71,7 @@ test.each(['random', 'round_robin', 'latency'] as const)(
 )
 
 test.each([
-  { base_url: '', base_urls: ['https://alt.example.com'] },
+  { type: 59, base_url: '', base_urls: ['https://alt.example.com'] },
   { base_urls: ['https://primary.example.com/'] },
   { base_urls: ['https://user:password@alt.example.com'] },
   { base_urls: ['https://alt.example.com?key=secret'] },
@@ -120,4 +120,32 @@ test('changing to an unsupported provider cannot accidentally save the previous 
     type: 3,
   }).channel
   expect(JSON.parse(payload.setting as string)).not.toHaveProperty('base_urls')
+})
+
+test('xAI accepts an alternate entrance alongside its default primary', () => {
+  const form = {
+    ...values,
+    type: 48,
+    base_url: '',
+    base_url_strategy: 'round_robin' as const,
+  }
+  expect(channelFormSchema.safeParse(form).success).toBe(true)
+  expect(transformFormDataToCreatePayload(form).channel.base_url).toBe(
+    'https://api.x.ai'
+  )
+  expect(transformFormDataToUpdatePayload(form, 1).base_url).toBe(
+    'https://api.x.ai'
+  )
+  expect(
+    JSON.parse(transformFormDataToCreatePayload(form).channel.setting as string)
+  ).toMatchObject({
+    base_urls: ['https://alternate.example.com/prefix'],
+    base_url_strategy: 'round_robin',
+  })
+  expect(
+    channelFormSchema.safeParse({
+      ...form,
+      base_urls: [{ url: 'https://api.x.ai' }],
+    }).success
+  ).toBe(false)
 })

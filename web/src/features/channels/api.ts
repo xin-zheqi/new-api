@@ -20,7 +20,9 @@ import { getGroups as getUserGroups } from '@/features/users/api'
 import { api, type ApiRequestConfig } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
+import type { RouteObservation } from '../../../shared/channel-route-table'
 import type { PriorityMove, PriorityOrder } from './lib/channel-priority-order'
+import type { ChannelURLStrategy } from './lib/channel-urls'
 import type {
   AddChannelRequest,
   BatchDeleteParams,
@@ -52,25 +54,13 @@ const channelActionConfig = (
 
 export interface ChannelURLStatus {
   node: string
-  strategy: 'random' | 'round_robin' | 'latency'
+  strategy: ChannelURLStrategy
+  strategy_locked?: boolean
   preferred_url?: string
   last_used_url?: string
   pending: boolean
   updated_at: number
-  urls: {
-    url: string
-    latency_ms?: number
-    status:
-      | 'unknown'
-      | 'reachable'
-      | 'blocked'
-      | 'server_error'
-      | 'unreachable'
-      | 'redirect'
-    http_status?: number
-    checked_at?: number
-    error?: string
-  }[]
+  urls: RouteObservation[]
   nodes: { id: string; name: string; current: boolean; online: boolean }[]
 }
 
@@ -91,6 +81,21 @@ export async function getChannelURLStatus(
     }
   )
   return requireServerSuccess(response.data).data
+}
+
+export async function setChannelURLStrategy(
+  id: number,
+  strategy: ChannelURLStrategy
+) {
+  const response = await api.put<{
+    success: boolean
+    data: { strategy: ChannelURLStrategy }
+  }>(
+    `/api/channel/${id}/endpoints/strategy`,
+    { strategy },
+    channelActionConfig()
+  )
+  return requireServerSuccess(response.data).data.strategy
 }
 
 export async function refreshChannelURLs(

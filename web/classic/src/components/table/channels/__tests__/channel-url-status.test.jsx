@@ -23,6 +23,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -52,7 +53,7 @@ const snapshot = {
     {
       url: 'https://primary.example.com',
       latency_ms: 12,
-      checked_at: 1733100000,
+      checked_at: Math.floor(Date.now() / 1000),
       status: 'reachable',
     },
   ],
@@ -210,4 +211,87 @@ test('a canceled panel mount does not poison the next status read', async () => 
   } finally {
     API.defaults.adapter = originalAdapter;
   }
+});
+
+test('one service node is a label and the saved channel strategy applies without probing', async () => {
+  let strategy = 'latency';
+  vi.spyOn(API, 'get').mockImplementation(async () => ({
+    data: { success: true, data: { ...snapshot, strategy } },
+  }));
+  const put = vi.spyOn(API, 'put').mockImplementation(async () => {
+    strategy = 'round_robin';
+    return { data: { success: true, data: { strategy } } };
+  });
+  const post = vi.spyOn(API, 'post');
+  render(<ChannelURLStatusPanel channelId={42} canRefresh canEdit />);
+  expect(await screen.findByText('Hong Kong')).toBeVisible();
+  expect(
+    screen.queryByRole('combobox', { name: 'Service node' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Round robin' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Round robin' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    ),
+  );
+  expect(put.mock.calls[0].slice(0, 2)).toEqual([
+    '/api/channel/42/endpoints/strategy',
+    { strategy: 'round_robin' },
+  ]);
+  expect(post).not.toHaveBeenCalled();
+});
+
+test('a refused strategy change leaves the confirmed strategy selected', async () => {
+  vi.spyOn(API, 'get').mockResolvedValue({
+    data: { success: true, data: snapshot },
+  });
+  vi.spyOn(API, 'put').mockResolvedValue({
+    data: { success: false, message: 'Permission denied' },
+  });
+  render(<ChannelURLStatusPanel channelId={42} canRefresh canEdit />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Round robin' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Permission denied',
+  );
+  expect(
+    screen.getByRole('button', { name: 'Lowest latency' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a failed reread hides old measurements until the same node responds again', async () => {
+  const response = { data: { success: true, data: snapshot } };
+  const get = vi.spyOn(API, 'get').mockResolvedValue(response);
+  render(<ChannelURLStatusPanel channelId={42} canRefresh canEdit />);
+  expect(await screen.findByText('12 ms')).toBeVisible();
+  get.mockRejectedValueOnce(new Error('Node unavailable'));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Node unavailable',
+  );
+  expect(screen.queryByText('12 ms')).not.toBeInTheDocument();
+  expect(screen.queryByText('Preferred on this node')).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Measure all URLs' }),
+  ).toBeDisabled();
+  expect(screen.getByText('Hong Kong')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+  expect(await screen.findByText('12 ms')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('the comparison has labelled columns and a single-route action for each address', async () => {
+  vi.spyOn(API, 'get').mockResolvedValue({
+    data: { success: true, data: snapshot },
+  });
+  render(<ChannelURLStatusPanel channelId={42} canRefresh canEdit />);
+  const table = await screen.findByRole('table', { name: 'URL routes' });
+  expect(
+    within(table).getByRole('columnheader', { name: 'Status' }),
+  ).toBeVisible();
+  const row = within(table).getByRole('row', { name: /primary\.example\.com/ });
+  expect(
+    within(row).getByRole('button', { name: 'Measure URL 1' }),
+  ).toBeVisible();
+  expect(within(row).getByText('12 ms')).toBeVisible();
 });

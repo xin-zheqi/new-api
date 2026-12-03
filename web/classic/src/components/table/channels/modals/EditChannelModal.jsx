@@ -1678,6 +1678,13 @@ const EditChannelModal = (props) => {
     let localInputs = { ...formValues };
     let urlSettings;
     try {
+      if (
+        !localInputs.base_url &&
+        inputs.base_urls?.length &&
+        MULTI_URL_CHANNEL_TYPES.has(localInputs.type)
+      ) {
+        localInputs.base_url = MULTI_URL_CHANNEL_TYPES.get(localInputs.type);
+      }
       urlSettings = serializeChannelURLs(
         localInputs.type,
         localInputs.base_url,
@@ -4145,6 +4152,10 @@ const EditChannelModal = (props) => {
                         )}
                       {isEdit && canEditSensitive && (
                         <ChannelURLStatus
+                          onStrategySaved={(value) => {
+                            handleInputChange('base_url_strategy', value);
+                            void props.refresh();
+                          }}
                           channel={{
                             id: channelId,
                             name: inputs.name,

@@ -4846,6 +4846,9 @@
     "Probe failed": "Probe failed",
     "Measurement expired": "Measurement expired",
     "Measure all URLs": "Measure all URLs",
-    "Measuring…": "Measuring…"
+    "Measuring…": "Measuring…",
+    "Base URL": "Base URL",
+    "Latency": "Latency",
+    "Last checked": "Last checked"
   }
 }

@@ -20,7 +20,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useFieldArray, useFormContext } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@/components/ui/button'
+import '../../../../shared/channel-route-controls.css'
 import {
   FormControl,
   FormField,
@@ -58,16 +58,15 @@ export function ChannelURLSetting(props: { disabled?: boolean }) {
     >
       <div className='flex items-center justify-between gap-2'>
         <span className='text-base font-semibold'>{t('Alternative URLs')}</span>
-        <Button
+        <button
           type='button'
-          variant='outline'
-          className='min-h-10 text-[15px]'
+          className='route-action'
           disabled={props.disabled || fields.length >= MAX_CHANNEL_URLS - 1}
           onClick={() => append({ url: '' })}
         >
           <Plus className='size-4' />
           {t('Add URL')}
-        </Button>
+        </button>
       </div>
       {fields.map((row, index) => (
         <div key={row.id} className='flex items-start gap-2'>
@@ -94,18 +93,16 @@ export function ChannelURLSetting(props: { disabled?: boolean }) {
               </FormItem>
             )}
           />
-          <Button
+          <button
             type='button'
-            variant='ghost'
-            size='icon'
-            className='mt-7 size-10 shrink-0'
+            className='route-action mt-7 shrink-0'
             title={t('Remove URL {{number}}', { number: index + 1 })}
             disabled={props.disabled}
             aria-label={t('Remove URL {{number}}', { number: index + 1 })}
             onClick={() => remove(index)}
           >
             <Trash2 className='size-4' />
-          </Button>
+          </button>
         </div>
       ))}
       {fields.length > 0 && (

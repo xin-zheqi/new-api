@@ -48,6 +48,7 @@ type ChannelURLNode struct {
 type ChannelURLStatus struct {
 	Node           string                  `json:"node"`
 	Strategy       string                  `json:"strategy"`
+	StrategyLocked bool                    `json:"strategy_locked,omitempty"`
 	PreferredURL   string                  `json:"preferred_url,omitempty"`
 	LastUsedURL    string                  `json:"last_used_url,omitempty"`
 	Pending        bool                    `json:"pending"`
@@ -58,14 +59,20 @@ type ChannelURLStatus struct {
 }
 
 type channelURLState struct {
+	*channelURLMeasurements
+	id          int
+	primary     string
+	rawSetting  string
+	channelType int
+	fingerprint string
+	settings    dto.ChannelSettings
+	strategy    string
+}
+
+// Routing policy is immutable for an attempt. Observations belong to the network
+// path, so a strategy-only edit retains measurements, cooldowns and queued probes.
+type channelURLMeasurements struct {
 	mu                  sync.Mutex
-	id                  int
-	primary             string
-	rawSetting          string
-	channelType         int
-	fingerprint         string
-	settings            dto.ChannelSettings
-	strategy            string
 	urls                []ChannelURLObservation
 	preferred           int
 	challenger          int
@@ -107,6 +114,12 @@ func SelectChannelEndpoint(channel *model.Channel) (string, error) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	now := time.Now()
+	if state.strategy == dto.BaseURLStrategyLatency {
+		if index := state.preferredReachable(now); index >= 0 {
+			state.lastUsed = state.urls[index].URL
+			return state.lastUsed, nil
+		}
+	}
 	eligible := make([]int, 0, len(state.urls))
 	for index := range state.urls {
 		if !now.Before(state.urls[index].blockedUntil) {
@@ -172,11 +185,17 @@ func channelURLRuntime(channel *model.Channel) *channelURLState {
 	if strategy == "" {
 		strategy = dto.BaseURLStrategyRandom
 	}
-	digest := sha256.Sum256([]byte(strconv.Itoa(channel.Type) + "\x00" + primary + "\x00" + raw))
+	probeSettings := settings
+	probeSettings.BaseURLStrategy = ""
+	encoded, err := common.Marshal(probeSettings)
+	if err != nil {
+		return nil
+	}
+	digest := sha256.Sum256([]byte(strconv.Itoa(channel.Type) + "\x00" + primary + "\x00" + string(encoded)))
 	next := &channelURLState{
 		id: channel.Id, primary: primary, rawSetting: raw, channelType: channel.Type,
 		fingerprint: hex.EncodeToString(digest[:12]), settings: settings, strategy: strategy,
-		challenger: -1, urls: make([]ChannelURLObservation, len(urls)),
+		channelURLMeasurements: &channelURLMeasurements{challenger: -1, urls: make([]ChannelURLObservation, len(urls))},
 	}
 	for index, address := range urls {
 		next.urls[index] = ChannelURLObservation{URL: address, Status: "unknown"}
@@ -184,10 +203,13 @@ func channelURLRuntime(channel *model.Channel) *channelURLState {
 	channelURLs.Lock()
 	// Another request may have installed exactly this config while we parsed.
 	if current := channelURLs.states[channel.Id]; current != nil && current.fingerprint == next.fingerprint {
-		next = current
-	} else {
-		channelURLs.states[channel.Id] = next
+		if current.rawSetting == raw {
+			next = current
+		} else {
+			next.channelURLMeasurements = current.channelURLMeasurements
+		}
 	}
+	channelURLs.states[channel.Id] = next
 	channelURLs.Unlock()
 	return next
 }
@@ -235,7 +257,9 @@ func (state *channelURLState) snapshot() *ChannelURLStatus {
 		status.UpdatedAt = state.updated.Unix()
 	}
 	if state.strategy == dto.BaseURLStrategyLatency {
-		status.PreferredURL = state.urls[state.preferred].URL
+		if index := state.preferredReachable(time.Now()); index >= 0 {
+			status.PreferredURL = state.urls[index].URL
+		}
 	}
 	for _, observation := range state.urls {
 		status.Pending = status.Pending || observation.pending
@@ -243,12 +267,35 @@ func (state *channelURLState) snapshot() *ChannelURLStatus {
 	return status
 }
 
+// An ordinary attempt may fall back to an unmeasured/cooling URL. Only a fresh,
+// reachable measurement qualifies for the shared routing and status preference.
+// The caller holds mu; reading a snapshot must never advance routing counters.
+func (state *channelURLState) preferredReachable(now time.Time) int {
+	current := state.urls[state.preferred]
+	if current.Status == "reachable" && current.hasCurrentObservation(now) {
+		return state.preferred // Respect hysteresis while the established route is healthy.
+	}
+	best := -1
+	for i, route := range state.urls {
+		if route.Status == "reachable" && route.hasCurrentObservation(now) &&
+			(best < 0 || route.LatencyMS < state.urls[best].LatencyMS) {
+			best = i
+		}
+	}
+	return best
+}
+
+func (route *ChannelURLObservation) hasCurrentObservation(now time.Time) bool {
+	return route.CheckedAt > 0 && !now.Before(route.blockedUntil) &&
+		now.Sub(time.Unix(route.CheckedAt, 0)) <= channelURLStaleAfter
+}
+
 // advancePreference requires a meaningful improvement in two complete probe
 // rounds. A fast 403/5xx never wins over a reachable HTTP endpoint.
 func (state *channelURLState) advancePreference(now time.Time) {
 	best := -1
 	for index, observation := range state.urls {
-		if now.Before(observation.blockedUntil) || observation.CheckedAt == 0 || now.Sub(time.Unix(observation.CheckedAt, 0)) > channelURLStaleAfter {
+		if !observation.hasCurrentObservation(now) {
 			continue
 		}
 		if best < 0 || channelURLQuality(observation.Status) < channelURLQuality(state.urls[best].Status) ||
@@ -261,7 +308,7 @@ func (state *channelURLState) advancePreference(now time.Time) {
 		return
 	}
 	current, candidate := state.urls[state.preferred], state.urls[best]
-	if now.Before(current.blockedUntil) || current.CheckedAt == 0 || now.Sub(time.Unix(current.CheckedAt, 0)) > channelURLStaleAfter || channelURLQuality(candidate.Status) < channelURLQuality(current.Status) {
+	if !current.hasCurrentObservation(now) || channelURLQuality(candidate.Status) < channelURLQuality(current.Status) {
 		state.preferred = best
 		state.challenger, state.challengerSamples = -1, 0
 		return
@@ -343,6 +390,9 @@ func StartChannelURLMonitor(ctx context.Context) {
 	channelURLs.once.Do(func() {
 		for range 4 {
 			go runChannelURLProbeWorker(ctx)
+		}
+		if common.MemoryCacheEnabled && common.RedisEnabled && common.RDB != nil {
+			go listenChannelURLStrategies(ctx)
 		}
 		go runChannelURLMonitor(ctx)
 	})

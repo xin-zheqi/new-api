@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Check, Loader2, Network, RefreshCw } from 'lucide-react'
+import { Activity, Loader2, Network, RefreshCw } from 'lucide-react'
 import {
   createContext,
   useContext,
@@ -28,7 +28,6 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
-import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -36,39 +35,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+
+import '../../../../shared/channel-route-controls.css'
 import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
   hasPermission,
 } from '@/lib/admin-permissions'
-import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { ChannelRouteTable } from '../../../../shared/channel-route-table'
 import {
   type ChannelURLStatus,
   getChannelURLStatus,
   refreshChannelURLs,
+  setChannelURLStrategy,
 } from '../api'
+import { channelsQueryKeys } from '../lib/channel-actions'
 import {
   CHANNEL_URL_STRATEGIES,
   hasMultipleChannelURLs,
+  type ChannelURLStrategy,
 } from '../lib/channel-urls'
 import type { Channel } from '../types'
-
-const URL_STATUS = {
-  unknown: { label: 'Not measured', dot: 'bg-muted-foreground' },
-  reachable: { label: 'Reachable', dot: 'bg-success' },
-  blocked: { label: 'HTTP restricted', dot: 'bg-warning' },
-  server_error: { label: 'Upstream error', dot: 'bg-destructive' },
-  unreachable: { label: 'Unreachable', dot: 'bg-destructive' },
-  redirect: { label: 'Redirect', dot: 'bg-warning' },
-} as const
-
-const URL_ERROR_KEYS: Record<string, string> = {
-  connection_failed: 'Connection failed',
-  dns_failed: 'DNS lookup failed',
-  timeout: 'Probe timed out',
-}
 
 type InspectedChannel = Pick<Channel, 'id' | 'name'>
 const OpenRouteStatus = createContext<
@@ -79,8 +68,10 @@ const OpenRouteStatus = createContext<
 // instance so Base UI can restore focus and keep the draft when it closes.
 export function ChannelURLStatusProvider({
   children,
+  onStrategySaved,
 }: {
   children: ReactNode
+  onStrategySaved?: (value: ChannelURLStrategy) => void
 }) {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
@@ -99,14 +90,26 @@ export function ChannelURLStatusProvider({
           if (!open) setChannel(null)
         }}
         title={
-          channel ? `${t('URL routes')} · ${channel.name}` : t('URL routes')
+          <span className='route-dialog-title'>
+            <span>{t('URL routes')}</span>
+            {channel?.name && (
+              <span className='route-channel-name'>{channel.name}</span>
+            )}
+          </span>
         }
+        contentClassName='max-h-[calc(100dvh-2rem)] sm:max-w-[min(55rem,calc(100%-2rem))] [&>.overflow-y-auto]:max-h-none'
         titleClassName='pr-6 text-lg leading-snug break-words'
       >
         {canRead && channel && (
           <ChannelURLStatusPanel
             key={channel.id}
             channelId={channel.id}
+            canEdit={hasPermission(
+              user,
+              ADMIN_PERMISSION_RESOURCES.CHANNEL,
+              ADMIN_PERMISSION_ACTIONS.WRITE
+            )}
+            onStrategySaved={onStrategySaved}
             canRefresh={hasPermission(
               user,
               ADMIN_PERMISSION_RESOURCES.CHANNEL,
@@ -121,17 +124,20 @@ export function ChannelURLStatusProvider({
 
 export function ChannelURLStatusButton({
   channel,
+  placeholder = false,
 }: {
   channel: Pick<Channel, 'id' | 'setting' | 'name'>
+  placeholder?: boolean
 }) {
   const { t } = useTranslation()
   const open = useContext(OpenRouteStatus)
-  if (!open || !hasMultipleChannelURLs(channel.setting)) return null
+  if (!open || !hasMultipleChannelURLs(channel.setting)) {
+    return placeholder ? <span aria-hidden='true'>—</span> : null
+  }
   return (
-    <Button
+    <button
       type='button'
-      variant='outline'
-      className='min-h-9 text-[15px]'
+      className='route-action'
       onClick={(event) => {
         event.stopPropagation()
         open({ id: channel.id, name: channel.name })
@@ -139,13 +145,15 @@ export function ChannelURLStatusButton({
     >
       <Network className='size-4' />
       {t('URL routes')}
-    </Button>
+    </button>
   )
 }
 
 export function ChannelURLStatusPanel(props: {
   channelId: number
   canRefresh: boolean
+  canEdit?: boolean
+  onStrategySaved?: (value: ChannelURLStrategy) => void
 }) {
   const { t } = useTranslation()
   const client = useQueryClient()
@@ -165,7 +173,7 @@ export function ChannelURLStatusPanel(props: {
     retry: false,
     refetchOnWindowFocus: false,
     refetchInterval: (state) => {
-      if (!state.state.data?.pending) {
+      if (state.state.status === 'error' || !state.state.data?.pending) {
         pollStarted.current = 0
         return false
       }
@@ -185,198 +193,171 @@ export function ChannelURLStatusPanel(props: {
       )
     },
   })
-  const status = query.data
-  const nodes = status?.nodes ?? selection.nodes
+  const save = useMutation({
+    mutationFn: (value: ChannelURLStrategy) =>
+      setChannelURLStrategy(props.channelId, value),
+    onSuccess: async (confirmed) => {
+      props.onStrategySaved?.(confirmed)
+      const key = ['channels', 'url-status', props.channelId]
+      await client.cancelQueries({ queryKey: key })
+      // Only update the shared policy; never substitute another node's observations.
+      client.setQueriesData<ChannelURLStatus>(
+        { queryKey: key },
+        (old) =>
+          old && {
+            ...old,
+            strategy: confirmed,
+            preferred_url:
+              old.strategy === confirmed ? old.preferred_url : undefined,
+          }
+      )
+      void client.invalidateQueries({ queryKey: channelsQueryKeys.lists() })
+      // Refetching an open edit sheet resets the form. Its callback updates just
+      // the strategy; mark the detail stale for the next time the editor opens.
+      void client.invalidateQueries({
+        queryKey: channelsQueryKeys.detail(props.channelId),
+        refetchType: 'none',
+      })
+      await client.invalidateQueries({ queryKey: key })
+    },
+  })
+  // A refetch error can coexist with cached data. Keep the selector but never
+  // offer old readings or node operations as current after such a failure.
+  const status = query.isError ? undefined : query.data
+  const nodes = query.data?.nodes ?? selection.nodes
   const measuring = refresh.isPending || !!status?.pending
-  const error = query.error || refresh.error
+  const error = query.error || save.error || refresh.error
   return (
-    <section
-      className='flex min-w-0 flex-col gap-4 text-[15px] leading-normal'
-      aria-label={t('URL routes')}
-    >
-      {nodes.length > 0 && (
-        <div className='grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)]'>
-          <div className='flex min-w-0 flex-col gap-1.5'>
-            <span className='font-medium'>{t('Service node')}</span>
-            <Select
-              items={nodes.map((item) => ({
-                value: item.id,
-                label: `${item.name}${item.current ? ` · ${t('Current node')}` : ''}${!item.online ? ` · ${t('Offline')}` : ''}`,
-              }))}
-              value={
-                node ||
-                nodes.find((item) => item.current)?.id ||
-                status?.node ||
-                ''
-              }
-              onValueChange={(value) => {
-                pollStarted.current = 0
-                refresh.reset()
-                setSelection({ id: value || '', nodes })
-              }}
-            >
-              <SelectTrigger
-                aria-label={t('Service node')}
-                className='w-full min-w-0 text-[15px] data-[size=default]:h-10'
+    <section className='route-controls' aria-label={t('URL routes')}>
+      <div className='route-configbar'>
+        {status && (
+          <div className='route-policy'>
+            <span className='route-label'>{t('URL selection strategy')}</span>
+            {props.canEdit && !status.strategy_locked ? (
+              <div
+                role='group'
+                aria-label={t('URL selection strategy')}
+                className='route-switch'
+                aria-busy={save.isPending}
               >
-                <SelectValue className='min-w-0 truncate' />
-              </SelectTrigger>
-              <SelectContent>
-                {nodes.map((item) => (
-                  <SelectItem
-                    className='min-h-9 text-[15px]'
-                    key={item.id}
-                    value={item.id}
-                    disabled={!item.online}
+                {(
+                  Object.keys(CHANNEL_URL_STRATEGIES) as ChannelURLStrategy[]
+                ).map((value) => (
+                  <button
+                    key={value}
+                    type='button'
+                    className='route-action'
+                    aria-pressed={status.strategy === value}
+                    disabled={save.isPending || refresh.isPending}
+                    onClick={() => {
+                      if (value !== status.strategy) save.mutate(value)
+                    }}
                   >
-                    {item.name}
-                    {item.current ? ` · ${t('Current node')}` : ''}
-                    {!item.online ? ` · ${t('Offline')}` : ''}
-                  </SelectItem>
+                    {t(CHANNEL_URL_STRATEGIES[value])}
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            ) : (
+              <strong>{t(CHANNEL_URL_STRATEGIES[status.strategy])}</strong>
+            )}
           </div>
-          {status && (
-            <p className='flex flex-wrap items-baseline gap-x-2 sm:flex-col sm:gap-y-1.5'>
-              <span className='text-muted-foreground'>
-                {t('URL selection strategy')}
-              </span>
-              <strong className='font-semibold sm:flex sm:min-h-10 sm:items-center'>
-                {t(CHANNEL_URL_STRATEGIES[status.strategy])}
-              </strong>
-            </p>
-          )}
+        )}
+        {nodes.length > 0 && (
+          <div className='route-node-field'>
+            <span className='route-label'>{t('Service node')}</span>
+            {nodes.length === 1 ? (
+              <span className='route-node-name'>{nodes[0].name}</span>
+            ) : (
+              <Select
+                items={nodes.map((item) => ({
+                  value: item.id,
+                  label: `${item.name}${item.current ? ` · ${t('Current node')}` : ''}${!item.online ? ` · ${t('Offline')}` : ''}`,
+                }))}
+                value={
+                  node ||
+                  nodes.find((item) => item.current)?.id ||
+                  status?.node ||
+                  ''
+                }
+                disabled={save.isPending}
+                onValueChange={(value) => {
+                  pollStarted.current = 0
+                  refresh.reset()
+                  setSelection({ id: value || '', nodes })
+                }}
+              >
+                <SelectTrigger
+                  aria-label={t('Service node')}
+                  className='route-select w-full min-w-0 text-[15px] data-[size=default]:h-10'
+                >
+                  <SelectValue className='min-w-0 truncate' />
+                </SelectTrigger>
+                <SelectContent>
+                  {nodes.map((item) => (
+                    <SelectItem
+                      className='min-h-9 text-[15px]'
+                      key={item.id}
+                      value={item.id}
+                      disabled={!item.online}
+                    >
+                      {item.name}
+                      {item.current ? ` · ${t('Current node')}` : ''}
+                      {!item.online ? ` · ${t('Offline')}` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
+        <div className='route-tools'>
+          <button
+            type='button'
+            className='route-action'
+            disabled={query.isFetching || save.isPending}
+            onClick={() => {
+              pollStarted.current = 0
+              refresh.reset()
+              save.reset()
+              void query.refetch()
+            }}
+          >
+            <RefreshCw className='size-4' />
+            {t('Refresh status')}
+          </button>
+          <button
+            type='button'
+            className='route-action route-primary'
+            disabled={
+              !props.canRefresh || measuring || !status || save.isPending
+            }
+            onClick={() => refresh.mutate({ node })}
+          >
+            {measuring ? (
+              <Loader2 className='size-4 animate-spin' />
+            ) : (
+              <Activity className='size-4' />
+            )}
+            {measuring ? t('Measuring…') : t('Measure all URLs')}
+          </button>
         </div>
-      )}
-      <div className='flex flex-wrap items-center gap-2'>
-        <Button
-          type='button'
-          variant='outline'
-          className='min-h-10 text-[15px]'
-          disabled={query.isFetching}
-          onClick={() => {
-            pollStarted.current = 0
-            void query.refetch()
-          }}
-        >
-          <RefreshCw className='size-4' />
-          {t('Refresh status')}
-        </Button>
-        <Button
-          type='button'
-          variant='secondary'
-          className='bg-foreground text-background hover:bg-foreground/90 min-h-10 text-[15px]'
-          disabled={!props.canRefresh || measuring || !status}
-          onClick={() => refresh.mutate({ node })}
-        >
-          {measuring ? (
-            <Loader2 className='size-4 animate-spin' />
-          ) : (
-            <Activity className='size-4' />
-          )}
-          {measuring ? t('Measuring…') : t('Measure all URLs')}
-        </Button>
       </div>
       {error && (
-        <p role='alert' className='text-destructive break-words'>
+        <p role='alert' className='route-error'>
           {error.message}
         </p>
       )}
       {query.isPending && <p role='status'>{t('Loading...')}</p>}
       {status && (
-        <ul className='m-0 grid list-none gap-2.5 p-0'>
-          {status.urls.map((item, index) => {
-            const observation = URL_STATUS[item.status] ?? URL_STATUS.unknown
-            const stale =
-              !!item.checked_at && Date.now() / 1000 - item.checked_at > 180
-            const preferred =
-              status.strategy === 'latency' && status.preferred_url === item.url
-            const recent =
-              status.strategy !== 'latency' && status.last_used_url === item.url
-            // The probe also times failed connections. Only an HTTP result has latency.
-            const latency =
-              item.checked_at &&
-              !item.error &&
-              item.status !== 'unreachable' &&
-              item.status !== 'unknown'
-                ? item.latency_ms
-                : undefined
-            return (
-              <li
-                key={item.url}
-                className={cn(
-                  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border p-3 sm:px-4',
-                  preferred && 'border-success bg-success/5'
-                )}
-              >
-                <span className='min-w-0 self-center text-base font-medium [overflow-wrap:anywhere]'>
-                  {item.url}
-                </span>
-                <strong className='text-right text-lg leading-6 font-semibold whitespace-nowrap tabular-nums'>
-                  {latency == null ? '—' : `${Math.round(latency)} ms`}
-                </strong>
-                <div className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-center'>
-                  <span className='inline-flex items-center gap-2'>
-                    <span
-                      aria-hidden='true'
-                      className={cn(
-                        'size-2 shrink-0 rounded-full',
-                        observation.dot
-                      )}
-                    />
-                    {item.error
-                      ? t(URL_ERROR_KEYS[item.error] || 'Probe failed')
-                      : t(observation.label)}
-                    {item.http_status ? ` · HTTP ${item.http_status}` : ''}
-                  </span>
-                  {preferred && (
-                    <span className='inline-flex items-center gap-1 font-semibold'>
-                      <Check
-                        aria-hidden='true'
-                        className='text-success size-4'
-                      />
-                      {t('Preferred on this node')}
-                    </span>
-                  )}
-                  {recent && (
-                    <span className='text-foreground font-medium'>
-                      {t('Last selected on this node')}
-                    </span>
-                  )}
-                  {stale && (
-                    <span className='text-muted-foreground'>
-                      {t('Measurement expired')}
-                    </span>
-                  )}
-                  {item.checked_at ? (
-                    <time
-                      className='text-muted-foreground tabular-nums'
-                      title={new Date(item.checked_at * 1000).toLocaleString()}
-                    >
-                      {new Date(item.checked_at * 1000).toLocaleTimeString()}
-                    </time>
-                  ) : null}
-                </div>
-                <Button
-                  type='button'
-                  variant='outline'
-                  className='min-h-9 justify-self-end text-[15px]'
-                  aria-label={t('Measure URL {{number}}', {
-                    number: index + 1,
-                  })}
-                  disabled={!props.canRefresh || measuring}
-                  onClick={() => refresh.mutate({ node, url: item.url })}
-                >
-                  {t('Measure latency')}
-                </Button>
-              </li>
-            )
-          })}
-        </ul>
+        <ChannelRouteTable
+          status={status}
+          t={t}
+          disabled={!props.canRefresh || measuring || save.isPending}
+          measure={(url) => refresh.mutate({ node, url })}
+        />
       )}
       {status?.updated_at ? (
-        <p className='text-muted-foreground tabular-nums'>
+        <p className='route-updated'>
           {t('Updated at')}{' '}
           {new Date(status.updated_at * 1000).toLocaleString()}
         </p>

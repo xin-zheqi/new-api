@@ -36,6 +36,7 @@ func GetChannelEndpoints(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	status.StrategyLocked = channel.URLStrategyManaged()
 	common.ApiSuccess(c, status)
 }
 
@@ -81,5 +82,29 @@ func RefreshChannelEndpoints(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	status.StrategyLocked = channel.URLStrategyManaged()
 	common.ApiSuccess(c, status)
+}
+
+func UpdateChannelEndpointStrategy(c *gin.Context) {
+	if !authz.Can(c.GetInt("id"), c.GetInt("role"), authz.ChannelSensitiveWrite) {
+		common.ApiErrorI18n(c, i18n.MsgAuthInsufficientPrivilege)
+		return
+	}
+	id, err := strconv.Atoi(c.Param("id"))
+	var request struct {
+		Strategy string `json:"strategy"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 512)
+	if err != nil || id <= 0 || common.DecodeJson(c.Request.Body, &request) != nil {
+		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		return
+	}
+	if err := model.UpdateChannelURLStrategy(c.Request.Context(), id, request.Strategy); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	service.NotifyChannelURLStrategyChange(id)
+	recordManageAudit(c, "channel.update", map[string]interface{}{"id": id, "changed_fields": []string{"base_url_strategy"}})
+	common.ApiSuccess(c, gin.H{"strategy": request.Strategy})
 }

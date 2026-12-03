@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaychannel "github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -137,4 +138,51 @@ func TestHTTPTransportFailureMarksOnlySelectedEndpoint(t *testing.T) {
 	require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, channel, ""))
 	assert.Equal(t, working.URL, common.GetContextKeyString(c, constant.ContextKeyChannelBaseUrl))
 	assert.False(t, common.GetContextKeyBool(c, constant.ContextKeyChannelEndpointTransportFailure), "a later attempt must not inherit the previous route's health classification")
+}
+
+func TestProviderRequestsUseSelectedEntranceAndPreservePathPrefix(t *testing.T) {
+	seen := make(chan string, 2)
+	for _, tc := range []struct {
+		name                 string
+		channelType, apiType int
+		path, upstreamPath   string
+	}{
+		{"xai-chat", constant.ChannelTypeXai, constant.APITypeXai, "/v1/chat/completions", "/v1/chat/completions"},
+		{"xai-responses", constant.ChannelTypeXai, constant.APITypeXai, "/v1/responses", "/v1/responses"},
+		{"xai-images", constant.ChannelTypeXai, constant.APITypeXai, "/v1/images/generations", "/v1/images/generations"},
+		{"mistral-chat", constant.ChannelTypeMistral, constant.APITypeMistral, "/v1/chat/completions", "/v1/chat/completions"},
+		{"perplexity-chat", constant.ChannelTypePerplexity, constant.APITypePerplexity, "/v1/chat/completions", "/chat/completions"},
+		{"perplexity-responses", constant.ChannelTypePerplexity, constant.APITypePerplexity, "/v1/responses", "/v1/responses"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var urls []string
+			for _, label := range []string{"one", "two"} {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					seen <- label + r.URL.Path
+					w.WriteHeader(http.StatusOK)
+				}))
+				t.Cleanup(srv.Close)
+				urls = append(urls, srv.URL+"/edge")
+			}
+			ch := &model.Channel{Id: 920148, Type: tc.channelType, BaseURL: &urls[0], Key: "local-fixture"}
+			ch.SetSetting(dto.ChannelSettings{BaseURLs: urls[1:], BaseURLStrategy: dto.BaseURLStrategyRoundRobin})
+			for _, label := range []string{"one", "two"} {
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, tc.path, nil)
+				require.Nil(t, middleware.SetupContextForSelectedChannel(c, ch, "grok"))
+				require.Nil(t, middleware.SelectChannelEndpointForAttempt(c, ch, ""))
+				info := &relaycommon.RelayInfo{RequestURLPath: tc.path, UpstreamHTTPClient: http.DefaultClient}
+				if tc.path == "/v1/responses" {
+					info.RelayMode = relayconstant.RelayModeResponses
+				}
+				info.InitChannelMeta(c)
+				adaptor := GetAdaptor(tc.apiType)
+				adaptor.Init(info)
+				resp, err := adaptor.DoRequest(c, info, strings.NewReader("{}"))
+				require.NoError(t, err)
+				require.NoError(t, resp.(*http.Response).Body.Close())
+				assert.Equal(t, label+"/edge"+tc.upstreamPath, <-seen)
+			}
+		})
+	}
 }

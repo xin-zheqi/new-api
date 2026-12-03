@@ -4714,6 +4714,9 @@
     "Probe failed": "Ошибка измерения",
     "Measurement expired": "Измерение устарело",
     "Measure all URLs": "Измерить все",
-    "Measuring…": "Идёт замер…"
+    "Measuring…": "Идёт замер…",
+    "Base URL": "Адрес API",
+    "Latency": "Задержка",
+    "Last checked": "Последняя проверка"
   }
 }

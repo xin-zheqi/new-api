@@ -737,9 +737,6 @@ export function useChannelsColumns(
                     </TooltipProvider>
                   )}
                   <UpstreamUpdateTags channel={channel} />
-                  {sensitiveVisible && (
-                    <ChannelURLStatusButton channel={channel} />
-                  )}
                 </div>
                 {channel.remark && (
                   <TooltipProvider delay={200}>
@@ -1219,6 +1216,16 @@ export function useChannelsColumns(
         enableSorting: false,
       },
 
+      {
+        id: 'url_routes',
+        header: t('URL routes'),
+        cell: ({ row }) =>
+          sensitiveVisible && !isTagAggregateRow(row.original) ? (
+            <ChannelURLStatusButton channel={row.original} placeholder />
+          ) : null,
+        size: 128,
+        enableSorting: false,
+      },
       // Actions column
       {
         id: 'actions',

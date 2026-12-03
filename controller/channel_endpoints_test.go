@@ -100,3 +100,44 @@ func TestChannelEndpointsRespectSensitiveConfigurationAndSavedURLs(t *testing.T)
 	assert.NotContains(t, recorder.Body.String(), channel.Key)
 	assert.Zero(t, calls.Load(), "reading or rejecting a request must not issue any upstream probe")
 }
+
+func TestStrategyChangeIsAuthorizedAndUsedByTheNextXAIRequest(t *testing.T) {
+	setupTaskPluginBindChannelTest(t)
+	channel := model.Channel{Id: 981609, Type: constant.ChannelTypeXai, Key: "fixture-secret", BaseURL: common.GetPointer("https://one.example"), Status: common.ChannelStatusEnabled}
+	channel.SetSetting(dto.ChannelSettings{BaseURLs: []string{"https://two.example"}, BaseURLStrategy: dto.BaseURLStrategyLatency})
+	require.NoError(t, model.DB.Create(&channel).Error)
+	previous := common.MemoryCacheEnabled
+	common.MemoryCacheEnabled = true
+	t.Cleanup(func() { common.MemoryCacheEnabled = previous })
+	model.CacheUpdateChannel(&channel)
+	for _, role := range []int{common.RoleAdminUser, common.RoleRootUser} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Params = gin.Params{{Key: "id", Value: "981609"}}
+		c.Set("id", 2)
+		c.Set("role", role)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/channel/981609/endpoints/strategy", strings.NewReader(`{"strategy":"round_robin"}`))
+		UpdateChannelEndpointStrategy(c)
+		var body struct {
+			Success bool
+			Data    struct{ Strategy string }
+		}
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &body))
+		assert.NotContains(t, recorder.Body.String(), channel.Key)
+		cached, err := model.CacheGetChannel(channel.Id)
+		require.NoError(t, err)
+		if role == common.RoleAdminUser {
+			require.False(t, body.Success)
+			assert.Equal(t, "latency", cached.GetSetting().BaseURLStrategy)
+			continue
+		}
+		require.True(t, body.Success, recorder.Body.String())
+		assert.Equal(t, "round_robin", body.Data.Strategy)
+		for _, want := range []string{"https://one.example", "https://two.example", "https://one.example"} {
+			got, err := service.SelectChannelEndpoint(cached)
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		}
+		assert.Equal(t, "latency", channel.GetSetting().BaseURLStrategy, "already running attempts keep their snapshot")
+	}
+}

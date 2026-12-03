@@ -110,6 +110,28 @@ func TestChannelURLLatencyRoutingHysteresisAndBlockedResponses(t *testing.T) {
 	assert.Equal(t, 1, state.preferred, "fresh measurements replace a stale preferred endpoint")
 }
 
+func TestChannelURLLatencyPreferenceMatchesUsableRoute(t *testing.T) {
+	a, b, c := "https://a.example", "https://b.example", "https://c.example"
+	channel := channelURLFixture(t, dto.BaseURLStrategyLatency, a, b, c)
+	state := channelURLRuntime(channel)
+	now := time.Now()
+	assert.Empty(t, state.snapshot().PreferredURL, "unmeasured fallback is not a measured preference")
+	state.urls[0].Status, state.urls[0].CheckedAt = "reachable", now.Unix()
+	state.urls[2].Status, state.urls[2].CheckedAt = "reachable", now.Unix()
+	ReportChannelEndpointResult(channel.Id, a, 0, 0, errors.New("connection reset"))
+	selected, err := SelectChannelEndpoint(channel)
+	require.NoError(t, err)
+	assert.Equal(t, c, selected, "b is unmeasured, c is reachable")
+	assert.Equal(t, selected, state.snapshot().PreferredURL)
+	state.urls[2].CheckedAt = now.Add(-2 * channelURLStaleAfter).Unix()
+	assert.Empty(t, state.snapshot().PreferredURL, "expired observations cannot establish a preference")
+	state.urls[1].blockedUntil, state.urls[2].blockedUntil = now.Add(time.Minute), now.Add(time.Minute)
+	selected, err = SelectChannelEndpoint(channel)
+	require.NoError(t, err)
+	assert.Equal(t, a, selected, "all cooling routes still allow the first to recover")
+	assert.Empty(t, state.snapshot().PreferredURL, "a forced recovery attempt is not a verified route")
+}
+
 func TestChannelURLProbeDoesNotSendSecretsOrFollowRedirect(t *testing.T) {
 	var followed bool
 	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { followed = true }))
@@ -204,4 +226,58 @@ func TestChannelURLNodeStatusAndRemoteRefreshAreScoped(t *testing.T) {
 	common.NodeName = "node-b"
 	_, err = GetChannelURLStatus(ctx, channel, "node-a")
 	assert.Error(t, err)
+}
+
+func TestChannelURLStrategyChangeKeepsNodeMeasurementsAndQueuedProbes(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(server.Close)
+	channel := channelURLFixture(t, dto.BaseURLStrategyLatency, server.URL, server.URL+"/second")
+	before := channelURLRuntime(channel)
+	probeChannelURL(context.Background(), channelURLProbeJob{state: before, index: 0})
+	settings := channel.GetSetting()
+	settings.BaseURLStrategy = dto.BaseURLStrategyRoundRobin
+	channel.SetSetting(settings)
+	after := channelURLRuntime(channel)
+	assert.Equal(t, "reachable", after.snapshot().URLs[0].Status)
+	probeChannelURL(context.Background(), channelURLProbeJob{state: before, index: 1})
+	assert.Equal(t, "reachable", after.snapshot().URLs[1].Status)
+	assert.Equal(t, dto.BaseURLStrategyRoundRobin, after.snapshot().Strategy)
+	settings.BaseURLs = []string{server.URL + "/replacement"}
+	channel.SetSetting(settings)
+	assert.Equal(t, "unknown", channelURLRuntime(channel).snapshot().URLs[1].Status)
+}
+
+func TestChannelURLPeerReloadsCommittedPolicyOnNotification(t *testing.T) {
+	db := setupChannelSelectTestDB(t)
+	withChannelRPMRedis(t)
+	channel := channelURLFixture(t, dto.BaseURLStrategyLatency, "https://one.example", "https://two.example")
+	require.NoError(t, db.Create(channel).Error)
+	model.CacheUpdateChannel(channel)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); listenChannelURLStrategies(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	key := channelURLRedisPrefix() + "strategy"
+	require.Eventually(t, func() bool {
+		subs, err := common.RDB.PubSubNumSub(ctx, key).Result()
+		return err == nil && subs[key] == 1
+	}, 3*time.Second, 10*time.Millisecond)
+	// Simulate another process committing the setting to the shared database.
+	remote := *channel
+	s := remote.GetSetting()
+	s.BaseURLStrategy = dto.BaseURLStrategyRoundRobin
+	remote.SetSetting(s)
+	require.NoError(t, db.Model(&remote).UpdateColumn("setting", *remote.Setting).Error)
+	NotifyChannelURLStrategyChange(remote.Id)
+	require.Eventually(t, func() bool {
+		cached, err := model.CacheGetChannel(channel.Id)
+		return err == nil && cached.GetSetting().BaseURLStrategy == dto.BaseURLStrategyRoundRobin
+	}, 3*time.Second, 10*time.Millisecond)
+	cached, err := model.CacheGetChannel(channel.Id)
+	require.NoError(t, err)
+	for _, want := range []string{"https://one.example", "https://two.example"} {
+		url, err := SelectChannelEndpoint(cached)
+		require.NoError(t, err)
+		assert.Equal(t, want, url)
+	}
 }

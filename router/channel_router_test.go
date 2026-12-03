@@ -19,6 +19,7 @@ func TestChannelStatusRoutesUseOperatePermission(t *testing.T) {
 	assertChannelRoutePermission(t, http.MethodPost, "/status/batch", authz.ChannelOperate, controller.BatchUpdateChannelStatus)
 	assertChannelRoutePermission(t, http.MethodPut, "/", authz.ChannelWrite, controller.UpdateChannel)
 	assertChannelRoutePermission(t, http.MethodGet, "/:id/endpoints", authz.ChannelRead, controller.GetChannelEndpoints)
+	assertChannelRoutePermission(t, http.MethodPut, "/:id/endpoints/strategy", authz.ChannelWrite, controller.UpdateChannelEndpointStrategy)
 	assertChannelRoutePermission(t, http.MethodPost, "/:id/endpoints/refresh", authz.ChannelOperate, controller.RefreshChannelEndpoints)
 }
 

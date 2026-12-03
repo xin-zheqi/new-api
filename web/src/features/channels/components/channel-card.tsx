@@ -27,6 +27,7 @@ import { CHANNEL_STATUS } from '../constants'
 import { isTagAggregateRow, parseGroupsList } from '../lib'
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
+import { ChannelURLStatusButton } from './channel-url-status'
 import { useChannels } from './channels-provider'
 
 const SENSITIVE_MASK = '••••'
@@ -165,8 +166,7 @@ function ChannelCardComponent({
           </div>
         </div>
 
-        {/* Last row: groups span the full width, showing every group (no label) */}
-        <div className='min-w-0'>
+        <div className='flex min-w-0 flex-wrap items-center justify-between gap-2'>
           {groups.length > 0 ? (
             <div className='-ml-1.5 flex flex-wrap gap-1'>
               {groups.map((g) => (
@@ -180,6 +180,9 @@ function ChannelCardComponent({
             </div>
           ) : (
             <span className='text-muted-foreground text-sm'>-</span>
+          )}
+          {!isTagRow && sensitiveVisible && (
+            <ChannelURLStatusButton channel={row.original} />
           )}
         </div>
       </div>

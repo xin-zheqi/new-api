@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/go-redis/redis/v8"
 )
 
@@ -122,6 +123,11 @@ func readChannelURLStatus(ctx context.Context, state *channelURLState, node stri
 	if token, ok := values[1].(string); ok && token != status.RefreshedToken {
 		status.Pending = true
 	}
+	// A node may have published this observation before the channel was edited.
+	// Never show its old strategy or an unconfirmed preferred entrance as current.
+	if status.Strategy != state.strategy {
+		status.Strategy, status.PreferredURL = state.strategy, ""
+	}
 	status.Nodes = nodes
 	return &status, nil
 }
@@ -189,5 +195,38 @@ func consumeRemoteChannelURLProbes(ctx context.Context) {
 			continue
 		}
 		_ = queueChannelURLProbes(state, command.URL, true, command.Token)
+	}
+}
+
+func NotifyChannelURLStrategyChange(id int) {
+	if !common.RedisEnabled || common.RDB == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := common.RDB.Publish(ctx, channelURLRedisPrefix()+"strategy", id).Err(); err != nil {
+		common.SysError("channel URL strategy notification unavailable; peers will use their periodic cache sync")
+	}
+}
+
+func listenChannelURLStrategies(ctx context.Context) {
+	sub := common.RDB.Subscribe(ctx, channelURLRedisPrefix()+"strategy")
+	defer sub.Close()
+	messages := sub.Channel()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case message, ok := <-messages:
+			if !ok {
+				return
+			}
+			id, err := strconv.Atoi(message.Payload)
+			if err == nil && id > 0 {
+				if err := model.ReloadChannelURLStrategy(ctx, id); err != nil {
+					common.SysError("channel URL strategy cache refresh failed; periodic cache sync will retry")
+				}
+			}
+		}
 	}
 }

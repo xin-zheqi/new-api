@@ -1800,13 +1800,11 @@ func closeDB(db *gorm.DB) error {
 }
 
 func CloseDB() error {
+	replicaErr := closeSQLReadReplica()
 	if LOG_DB != DB {
-		err := closeDB(LOG_DB)
-		if err != nil {
-			return err
-		}
+		return errors.Join(replicaErr, closeDB(LOG_DB), closeDB(DB))
 	}
-	return closeDB(DB)
+	return errors.Join(replicaErr, closeDB(DB))
 }
 
 // checkMySQLChineseSupport ensures the MySQL connection and current schema

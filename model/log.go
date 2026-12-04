@@ -763,18 +763,23 @@ func GetGroupStatusTimelines(groups []string, startTs int64, endTs int64, bucket
 	// outer query by group/time would miscount retries that succeed elsewhere
 	// or finish outside this window. Legacy rows without IDs remain independent.
 	logTypes := []int{LogTypeConsume, LogTypeError}
-	requestIDs := LOG_DB.Table("logs").Select("request_id").
-		Where(logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ? AND request_id <> ''", groups, startTs, endTs, logTypes)
-	requestLogs := LOG_DB.Table("logs").
-		Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
-		Where("type IN ? AND request_id IN (?)", logTypes, requestIDs)
-	legacyLogs := LOG_DB.Table("logs").
-		Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
-		Where("COALESCE(request_id, '') = '' AND "+logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ?", groups, startTs, endTs, logTypes)
-	// Separate branches let the database use request_id and time/group indexes
-	// independently. UNION ALL also preserves distinct legacy rows with no ID.
-	var rows []groupStatusLogRow
-	err := LOG_DB.Raw("? UNION ALL ?", requestLogs, legacyLogs).Scan(&rows).Error
+	// This timeline is display-only; the actual channel selection and health
+	// decisions are independent of it. All subqueries use the same database.
+	rows, err := readFromReplica(LOG_DB, func(db *gorm.DB) ([]groupStatusLogRow, error) {
+		requestIDs := db.Table("logs").Select("request_id").
+			Where(logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ? AND request_id <> ''", groups, startTs, endTs, logTypes)
+		requestLogs := db.Table("logs").
+			Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
+			Where("type IN ? AND request_id IN (?)", logTypes, requestIDs)
+		legacyLogs := db.Table("logs").
+			Select("id, "+logGroupCol+" AS group_name, type, created_at, request_id").
+			Where("COALESCE(request_id, '') = '' AND "+logGroupCol+" IN ? AND created_at >= ? AND created_at < ? AND type IN ?", groups, startTs, endTs, logTypes)
+		// Separate branches let the database use request_id and time/group indexes
+		// independently. UNION ALL also preserves distinct legacy rows with no ID.
+		var rows []groupStatusLogRow
+		err := db.Raw("? UNION ALL ?", requestLogs, legacyLogs).Scan(&rows).Error
+		return rows, err
+	})
 	if err != nil {
 		common.SysError("failed to query group status timelines: " + err.Error())
 		return nil, errors.New("查询分组状态失败")

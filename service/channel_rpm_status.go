@@ -3,8 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -38,23 +36,20 @@ func GetChannelRPMStates(ctx context.Context, channels []*model.Channel) (map[in
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	now, err := common.RDB.Time(ctx).Result()
-	if err != nil {
-		return nil, fmt.Errorf("read channel RPM time: %w", err)
+	// This status is a display-only observation; RPM admission/reset still
+	// use the primary exclusively, even if replication is delayed.
+	ids := make([]int, 0, len(limits))
+	keys := make([]string, 0, len(limits))
+	for id := range limits {
+		ids = append(ids, id)
+		keys = append(keys, channelRPMKey(id))
 	}
-	commands := make(map[int]*redis.IntCmd, len(limits))
-	_, err = common.RDB.Pipelined(ctx, func(pipe redis.Pipeliner) error {
-		min := "(" + strconv.FormatInt(now.Add(-channelRPMWindow).UnixMilli(), 10)
-		for id := range limits {
-			commands[id] = pipe.ZCount(ctx, channelRPMKey(id), min, "+inf")
-		}
-		return nil
-	})
+	counts, err := common.RedisObservationWindowCounts(ctx, keys, channelRPMWindow)
 	if err != nil {
-		return nil, fmt.Errorf("read channel RPM counts: %w", err)
+		return nil, err
 	}
-	for id, cmd := range commands {
-		states[id] = ChannelRPMState{Limited: cmd.Val() >= int64(limits[id])}
+	for i, id := range ids {
+		states[id] = ChannelRPMState{Limited: counts[i] >= int64(limits[id])}
 	}
 	return states, nil
 }

@@ -33,21 +33,24 @@ func GetFlowQuotaData(startTime int64, endTime int64, username string, userID in
 	}
 }
 
-func flowQuotaBaseQuery(startTime int64, endTime int64) *gorm.DB {
-	query := DB.Table("quota_data").
+func flowQuotaBaseQuery(db *gorm.DB, startTime int64, endTime int64) *gorm.DB {
+	query := db.Table("quota_data").
 		Where("use_group <> ''").
 		Where("created_at >= ? and created_at <= ?", startTime, endTime)
 	return query
 }
 
 func getSelfFlowQuotaData(startTime int64, endTime int64, userID int) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	err := flowQuotaBaseQuery(startTime, endTime).
-		Select("token_id, use_group, model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("user_id = ?", userID).
-		Group("token_id, use_group, model_name").
-		Order("quota DESC").
-		Find(&rows).Error
+	rows, err := readFromReplica(DB, func(db *gorm.DB) ([]*FlowQuotaData, error) {
+		rows := make([]*FlowQuotaData, 0)
+		err := flowQuotaBaseQuery(db, startTime, endTime).
+			Select("token_id, use_group, model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
+			Where("user_id = ?", userID).
+			Group("token_id, use_group, model_name").
+			Order("quota DESC").
+			Find(&rows).Error
+		return rows, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -55,16 +58,19 @@ func getSelfFlowQuotaData(startTime int64, endTime int64, userID int) ([]*FlowQu
 }
 
 func getAdminFlowQuotaData(startTime int64, endTime int64, username string) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	query := flowQuotaBaseQuery(startTime, endTime).
-		Select("user_id, username, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
-	if username != "" {
-		query = query.Where("username = ?", username)
-	}
-	err := query.
-		Group("user_id, username, use_group, model_name, channel_id").
-		Order("quota DESC").
-		Find(&rows).Error
+	rows, err := readFromReplica(DB, func(db *gorm.DB) ([]*FlowQuotaData, error) {
+		rows := make([]*FlowQuotaData, 0)
+		query := flowQuotaBaseQuery(db, startTime, endTime).
+			Select("user_id, username, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
+		if username != "" {
+			query = query.Where("username = ?", username)
+		}
+		err := query.
+			Group("user_id, username, use_group, model_name, channel_id").
+			Order("quota DESC").
+			Find(&rows).Error
+		return rows, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -72,16 +78,19 @@ func getAdminFlowQuotaData(startTime int64, endTime int64, username string) ([]*
 }
 
 func getRootFlowQuotaData(startTime int64, endTime int64, username string) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	query := flowQuotaBaseQuery(startTime, endTime).
-		Select("user_id, username, node_name, token_id, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
-	if username != "" {
-		query = query.Where("username = ?", username)
-	}
-	err := query.
-		Group("user_id, username, node_name, token_id, use_group, model_name, channel_id").
-		Order("quota DESC").
-		Find(&rows).Error
+	rows, err := readFromReplica(DB, func(db *gorm.DB) ([]*FlowQuotaData, error) {
+		rows := make([]*FlowQuotaData, 0)
+		query := flowQuotaBaseQuery(db, startTime, endTime).
+			Select("user_id, username, node_name, token_id, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
+		if username != "" {
+			query = query.Where("username = ?", username)
+		}
+		err := query.
+			Group("user_id, username, node_name, token_id, use_group, model_name, channel_id").
+			Order("quota DESC").
+			Find(&rows).Error
+		return rows, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -91,6 +100,8 @@ func getRootFlowQuotaData(startTime int64, endTime int64, username string) ([]*F
 	return rows, fillFlowChannelNames(rows)
 }
 
+// Resolve current names on the primary, so deleted or renamed tokens are not
+// resurrected by a delayed replica. Only the historical aggregates can lag.
 func fillFlowTokenNames(rows []*FlowQuotaData) error {
 	tokenIDSet := make(map[int]struct{})
 	tokenIDs := make([]int, 0)

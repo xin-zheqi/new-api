@@ -25,7 +25,7 @@ func InitRedisClient() (err error) {
 	if os.Getenv("REDIS_CONN_STRING") == "" {
 		RedisEnabled = false
 		SysLog("REDIS_CONN_STRING not set, Redis is not enabled")
-		return nil
+		return initRedisReadReplica(nil)
 	}
 	if os.Getenv("SYNC_FREQUENCY") == "" {
 		SysLog("SYNC_FREQUENCY not set, use default value 60")
@@ -50,7 +50,7 @@ func InitRedisClient() (err error) {
 		SysLog(fmt.Sprintf("Redis connected to %s", opt.Addr))
 		SysLog(fmt.Sprintf("Redis database: %d", opt.DB))
 	}
-	return err
+	return initRedisReadReplica(RDB)
 }
 
 func ParseRedisOption() *redis.Options {

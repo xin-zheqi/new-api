@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
 )
 
 // WorkspaceUsageMaxRangeSeconds bounds the console preview independently of
@@ -174,12 +175,20 @@ func GetUserWorkspaceActivity(ctx context.Context, userId int, options Workspace
 			}
 			// Collapse model/token/channel/node dimensions in SQL so long
 			// periods return at most 721 hours without scanning raw log history.
-			if err := DB.WithContext(ctx).Model(&QuotaData{}).
-				Select("created_at, COALESCE(SUM(quota), 0) AS quota, COALESCE(SUM(count), 0) AS count, COALESCE(SUM(token_used), 0) AS token_used").
-				Where("user_id = ? AND created_at >= ? AND created_at <= ?", userId, options.StartTimestamp, options.EndTimestamp).
-				Group("created_at").Order("created_at ASC").Limit(int(WorkspaceUsageMaxRangeSeconds/3600) + 1).Scan(&usage.Hourly).Error; err != nil {
+			// Only the periodically flushed chart can tolerate replica lag;
+			// recent log previews and short rolling usage remain on the writer.
+			hours, err := readFromReplicaContext(ctx, DB, func(db *gorm.DB) ([]WorkspaceActivityHour, error) {
+				hours := []WorkspaceActivityHour{}
+				err := db.Model(&QuotaData{}).
+					Select("created_at, COALESCE(SUM(quota), 0) AS quota, COALESCE(SUM(count), 0) AS count, COALESCE(SUM(token_used), 0) AS token_used").
+					Where("user_id = ? AND created_at >= ? AND created_at <= ?", userId, options.StartTimestamp, options.EndTimestamp).
+					Group("created_at").Order("created_at ASC").Limit(int(WorkspaceUsageMaxRangeSeconds/3600) + 1).Scan(&hours).Error
+				return hours, err
+			})
+			if err != nil {
 				return nil, err
 			}
+			usage.Hourly = hours
 		}
 		for _, hour := range usage.Hourly {
 			usage.Quota += hour.Quota

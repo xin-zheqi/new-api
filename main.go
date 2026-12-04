@@ -383,6 +383,10 @@ func InitResources() error {
 		return err
 	}
 
+	if err := model.InitSQLReadReplica(); err != nil {
+		return err
+	}
+
 	// Initialize Redis
 	err = common.InitRedisClient()
 	if err != nil {
